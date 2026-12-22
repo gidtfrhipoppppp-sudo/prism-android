@@ -1,9 +1,9 @@
-//! Android window handling.
-//!
-//! Android runs one webview (the activity); Tauri can't open extra windows there. Every dialog
-//! is the same SPA with a hash route, so "opening a window" navigates the single webview to
-//! that route, and "closing" navigates back to the main view. The desktop-only window state
-//! (position, size, decorations, tray interplay) has no meaning here.
+// Android window handling.
+//
+// Android runs one webview (the activity); Tauri can't open extra windows there. Every dialog
+// is the same SPA with a hash route, so "opening a window" navigates the single webview to
+// that route, and "closing" navigates back to the main view. The desktop-only window state
+// (position, size, decorations, tray interplay) has no meaning here.
 
 use prism_core::manager::Core;
 use prism_core::model::{DownloadItem, Progress};

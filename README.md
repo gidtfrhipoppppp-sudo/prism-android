@@ -96,7 +96,8 @@ The port keeps the upstream source tree and adds an Android path beside it:
   `windows` (Android has one webview; dialogs are SPA hash routes the webview navigates to),
   `tray`, `updates`, `integration` (browser host).
 - **`app/src-tauri/tauri.android.conf.json`** — the mobile config (single `main` window, `apk`
-  target, no sidecars/resources, `connect-src` for `http://tauri.localhost`).
+  target, no sidecars/resources, `connect-src` for `http://tauri.localhost`). Tauri merges this
+  automatically for Android builds (platform-specific config).
 - **`crates/prism-core/src/platform.rs`** — an Android `imp` (power/keep-awake/wake timers are
   unsupported on the port).
 - **`crates/prism-core/src/paths.rs`** — no `$HOME` on Android; the shell sets `PRISM_DATA_DIR`

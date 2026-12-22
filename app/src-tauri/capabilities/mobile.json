@@ -3,6 +3,7 @@
   "identifier": "default-mobile",
   "description": "Capabilities of the Prism Android app (mobile schema)",
   "windows": ["main"],
+  "platforms": ["android"],
   "permissions": [
     "core:default",
     "core:window:allow-set-focus",

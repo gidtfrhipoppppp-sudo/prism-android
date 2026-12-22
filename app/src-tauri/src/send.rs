@@ -114,7 +114,10 @@ fn on_event(app: &AppHandle, e: SendEvent) {
             if let Some(w) = app.get_webview_window("send")
                 && !w.is_focused().unwrap_or(false)
             {
+                #[cfg(desktop)]
                 let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+                #[cfg(not(desktop))]
+                let _ = w;
             }
         }
         _ => {}

@@ -30,7 +30,6 @@ rusqlite = { version = "0.40", features = ["bundled"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 dirs = "7"
 scraper = "0.27"
-arboard = { version = "3.6", default-features = false }
 getrandom = "0.4"
 hex = "0.4"
 parking_lot = "0.12"
@@ -58,6 +57,10 @@ winreg = "0.56"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString"] }
+
+# The system clipboard library has no Android implementation (see clipboard.rs).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+arboard = { version = "3.6", default-features = false }
 
 [dev-dependencies]
 tempfile = { workspace = true }

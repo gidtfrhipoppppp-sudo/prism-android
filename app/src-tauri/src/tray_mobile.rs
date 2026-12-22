@@ -1,7 +1,7 @@
-//! Android tray stubs. There is no system tray on Android; every function is a no-op so the
-//! desktop call sites (`lib.rs`, `commands.rs`) compile unchanged.
+// Android tray stubs. There is no system tray on Android; every function is a no-op so the
+// desktop call sites (`lib.rs`, `commands.rs`) compile unchanged.
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 pub const TRAY_ID: &str = "prism-tray";
 

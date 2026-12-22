@@ -105,29 +105,27 @@ pub fn run() {
         default_hook(info);
     }));
 
-    let app = tauri::Builder::default()
-        #[cfg(not(target_os = "android"))]
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+    // Plugins: the desktop-only ones (single instance, updater, process, autostart, window
+    // state) are registered only on desktop — they don't compile for Android and have no
+    // meaning there. `#[cfg]` can't sit between chained method calls, so the desktop plugins
+    // are applied in separate statements.
+    let mut app = tauri::Builder::default();
+    #[cfg(not(target_os = "android"))]
+    {
+        app = app.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let background = argv.iter().any(|a| a == "--background");
             handle_args(app, &argv);
             if !background && open_targets(&argv).is_empty() {
                 windows::show_main(app);
             }
-        }))
-        .plugin(tauri_plugin_notification::init())
-        #[cfg(not(target_os = "android"))]
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        #[cfg(not(target_os = "android"))]
-        .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        #[cfg(not(target_os = "android"))]
-        .plugin(tauri_plugin_autostart::init(
+        }));
+        app = app.plugin(tauri_plugin_updater::Builder::new().build());
+        app = app.plugin(tauri_plugin_process::init());
+        app = app.plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--background"]),
-        ))
-        #[cfg(not(target_os = "android"))]
-        .plugin({
+        ));
+        app = app.plugin({
             use tauri_plugin_window_state::StateFlags;
             // Position, size and maximized only: restoring "visible" would show the main window
             // at login or with Start minimized whenever it was open when Prism last quit, and
@@ -145,7 +143,12 @@ pub fn run() {
                 state = state.skip_initial_state(kind);
             }
             state.build()
-        })
+        });
+    }
+    let app = app
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
             let handle = app.handle().clone();
             // Android has no per-user folders: the app's own data directory is the home of the
@@ -153,7 +156,11 @@ pub fn run() {
             // `prism_core::paths` call lands in a writable, app-private folder.
             #[cfg(target_os = "android")]
             if let Ok(dir) = handle.path().app_data_dir() {
-                std::env::set_var(prism_core::paths::DATA_DIR_ENV, &dir);
+                // SAFETY: this runs once, before the core spawns any threads that read the
+                // environment, so no other thread can be racing this write.
+                unsafe {
+                    std::env::set_var(prism_core::paths::DATA_DIR_ENV, &dir);
+                }
                 let _ = std::fs::create_dir_all(&dir);
             }
             let core = tauri::async_runtime::block_on(Core::start(CoreOptions::default()))

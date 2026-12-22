@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(target_os = "android"))]
 use std::time::Duration;
 
 /// Extract downloadable URLs from clipboard text.
@@ -60,7 +61,16 @@ impl ClipboardMonitor {
         F: Fn(Vec<String>) + Send + 'static,
     {
         let stop = Arc::new(AtomicBool::new(false));
-        let flag = stop.clone();
+        #[cfg(target_os = "android")]
+        {
+            // Android does not hand its clipboard to a background process, and background reads
+            // are forbidden since Android 10: the monitor is a no-op on this port.
+            let _ = (extensions, on_urls);
+            return Self { stop };
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let flag = stop.clone();
         std::thread::Builder::new()
             .name("prism-clipboard".into())
             .spawn(move || {
@@ -101,7 +111,8 @@ impl ClipboardMonitor {
                 }
             })
             .expect("spawn clipboard thread");
-        Self { stop }
+            Self { stop }
+        }
     }
 }
 

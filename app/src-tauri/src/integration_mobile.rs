@@ -1,6 +1,6 @@
-//! Android browser-integration stubs. There is no browser native-messaging host on Android;
-//! links can be handed to Prism through "Share" / the Android intent system instead. The
-//! functions keep their desktop signatures so `commands.rs` compiles unchanged.
+// Android browser-integration stubs. There is no browser native-messaging host on Android;
+// links can be handed to Prism through "Share" / the Android intent system instead. The
+// functions keep their desktop signatures so `commands.rs` compiles unchanged.
 
 use std::path::PathBuf;
 use tauri::AppHandle;

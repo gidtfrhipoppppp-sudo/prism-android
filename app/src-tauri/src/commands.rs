@@ -1177,18 +1177,35 @@ pub async fn free_space(path: PathBuf) -> CmdResult<Option<u64>> {
 
 #[tauri::command]
 pub async fn clipboard_read() -> CmdResult<String> {
-    Ok({
-        arboard::Clipboard::new()
-            .and_then(|mut c| c.get_text())
-            .unwrap_or_default()
-    })
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok({
+            arboard::Clipboard::new()
+                .and_then(|mut c| c.get_text())
+                .unwrap_or_default()
+        })
+    }
+    #[cfg(target_os = "android")]
+    {
+        // Android restricts background clipboard access; paste inside Prism works through the
+        // webview's own clipboard instead.
+        Ok(String::new())
+    }
 }
 
 #[tauri::command]
 pub async fn clipboard_write(text: String) -> CmdResult<()> {
-    arboard::Clipboard::new()
-        .and_then(|mut c| c.set_text(text))
-        .map_err(err)
+    #[cfg(not(target_os = "android"))]
+    {
+        arboard::Clipboard::new()
+            .and_then(|mut c| c.set_text(text))
+            .map_err(err)
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = text;
+        Ok(())
+    }
 }
 
 #[tauri::command]

@@ -46,16 +46,12 @@ jobs:
         run: npx tauri icon icons/icon.png
 
       - name: Initialize the Android project
+        # Tauri auto-reads `tauri.android.conf.json` for Android targets.
         working-directory: app
-        env:
-          # The Android-specific config (single mobile window, apk target, no sidecars).
-          TAURI_CONFIG: ${{ github.workspace }}/app/src-tauri/tauri.android.conf.json
         run: npx tauri android init
 
       - name: Build the APK
         working-directory: app
-        env:
-          TAURI_CONFIG: ${{ github.workspace }}/app/src-tauri/tauri.android.conf.json
         run: npx tauri android build --apk --target aarch64
 
       - name: Upload APK

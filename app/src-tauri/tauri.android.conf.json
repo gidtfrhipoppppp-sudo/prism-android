@@ -22,16 +22,10 @@
     ],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost http://tauri.localhost"
-    },
-    "mobile": {
-      "android": {
-        "minSdkVersion": 24
-      }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["apk"],
     "publisher": "Prism",
     "copyright": "Copyright (c) 2026 Jan Sechovec and Prism contributors",
     "category": "Utility",
@@ -44,6 +38,9 @@
       "icons/icon.png"
     ],
     "externalBin": [],
-    "resources": {}
+    "resources": null,
+    "android": {
+      "minSdkVersion": 24
+    }
   }
 }

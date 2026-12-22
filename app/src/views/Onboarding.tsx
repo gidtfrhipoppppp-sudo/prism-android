@@ -10,9 +10,11 @@ import { useApp } from "../lib/store";
 import { useUi } from "../lib/ui";
 import { pickFolder } from "../lib/win";
 import { BrowserConnect, useExtensionStatus } from "./BrowserConnect";
-import { keyLabel } from "../lib/platform";
+import { IS_MOBILE, keyLabel } from "../lib/platform";
 
-const STEPS = ["Welcome", "Browser", "Preferences", "Done"];
+const STEPS = IS_MOBILE
+  ? ["Welcome", "Preferences", "Done"]
+  : ["Welcome", "Browser", "Preferences", "Done"];
 
 /** First-run guide (settings.onboardingDone === false). */
 export function Onboarding() {
@@ -30,25 +32,25 @@ export function Onboarding() {
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={step} className="onboard__page" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}>
             {step === 0 && <Welcome />}
-            {step === 1 && <Browser />}
-            {step === 2 && <Preferences />}
-            {step === 3 && <Ready />}
+            {!IS_MOBILE && step === 1 && <Browser />}
+            {step === (IS_MOBILE ? 1 : 2) && <Preferences />}
+            {step === (IS_MOBILE ? 2 : 3) && <Ready />}
           </motion.div>
         </AnimatePresence>
       </div>
       <footer className="dialog__footer">
-        {step > 0 && step < 3 && (
+        {step > 0 && step < STEPS.length - 1 && (
           <button type="button" className="btn btn--ghost" onClick={() => setStep(step - 1)}>
             {t("Back")}
           </button>
         )}
         <span className="spacer" />
-        {step < 3 && (
+        {step < STEPS.length - 1 && (
           <button type="button" className="btn btn--ghost" onClick={finish}>
             {t("Skip")}
           </button>
         )}
-        {step < 3 ? (
+        {step < STEPS.length - 1 ? (
           <button type="button" className="btn btn--primary" onClick={() => setStep(step + 1)} data-autofocus>
             {step === 0 ? t("Get started") : t("Continue")}
           </button>
