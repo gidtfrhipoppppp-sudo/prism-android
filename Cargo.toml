@@ -11,7 +11,7 @@ members = [
   "app/src-tauri",
 ]
 # Patched third-party crates (see their Cargo.toml), built as dependencies only.
-exclude = ["vendor/drag", "vendor/unrar"]
+exclude = ["vendor/drag", "vendor/unrar", "vendor/unrar_sys"]
 
 [workspace.package]
 version = "1.4.3"
@@ -60,3 +60,5 @@ opt-level = 2
 drag = { path = "vendor/drag" }
 # Split RAR archives: no read past the end of the next part's name (see its Cargo.toml).
 unrar = { path = "vendor/unrar" }
+# Android: bionic has no lutimes(); guard USE_LUTIMES in the bundled UnRAR C++ sources.
+unrar_sys = { path = "vendor/unrar_sys" }
