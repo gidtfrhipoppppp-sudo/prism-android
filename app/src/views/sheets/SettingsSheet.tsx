@@ -23,7 +23,7 @@ import { attempt, toast, useUi } from "../../lib/ui";
 import { copyText, pickFile, pickFolder, pickSavePath } from "../../lib/win";
 import { scheduleSummary } from "./SchedulerSheet";
 import { StatisticsSection } from "./StatisticsSection";
-import { IS_LINUX, IS_MAC, IS_WINDOWS, keyLabel } from "../../lib/platform";
+import { IS_LINUX, IS_MAC, IS_MOBILE, IS_WINDOWS, keyLabel } from "../../lib/platform";
 import { demoHost } from "../../lib/demoHost";
 import { versionNewer } from "../../lib/version";
 import { UI_SCALES } from "../../lib/zoom";
@@ -51,7 +51,7 @@ export const SECTIONS: Section[] = (
     { id: "statistics", label: tk("Statistics"), icon: "stats" },
     { id: "about", label: tk("About Prism"), icon: "info" },
   ] as Section[]
-).filter((x) => !(x.id === "browser" && demoHost())); // the website's live demo has no browser to connect
+).filter((x) => !(x.id === "browser" && (demoHost() || IS_MOBILE))); // no browser to connect to in the live demo or on Android
 
 const save = (patch: DeepPartial<Settings>) => void patchSettings(patch);
 const DEFAULT_HUB = "https://huggingface.co";
@@ -351,53 +351,57 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
               </Row>
             )}
           </Group>
-          <Group title={t("Startup")}>
-            <Toggle
-              title={t("Launch at startup")}
-              hint={mac ? t("Opens at login and waits in the menu bar") : t("Start with Windows, minimized to the tray")}
-              value={s.general.launchAtStartup}
-              onChange={async (v) => {
-                await attempt(api.setAutostart(v), t("Could not change autostart"));
-                save({ general: { launchAtStartup: v } });
-              }}
-            />
-            <Toggle title={t("Start minimized")} value={s.general.startMinimized} onChange={(v) => save({ general: { startMinimized: v } })} />
-            <Toggle
-              title={t("Continue downloads when Prism starts")}
-              hint={t("What was downloading or waiting in a queue when Prism closed starts again")}
-              value={s.downloads.continueOnStart ?? false}
-              onChange={(v) => save({ downloads: { continueOnStart: v } })}
-            />
-            <Row title={t("Open on")}>
-              <Segmented
-                size="sm"
-                label={t("Open on")}
-                value={s.appearance.startView === "unfinished" ? "unfinished" : "all"}
-                onChange={(v) => save({ appearance: { startView: v } })}
-                options={[
-                  { value: "all", label: t("All downloads") },
-                  { value: "unfinished", label: t("Unfinished") },
-                ]}
+          {!IS_MOBILE && (
+            <Group title={t("Startup")}>
+              <Toggle
+                title={t("Launch at startup")}
+                hint={mac ? t("Opens at login and waits in the menu bar") : t("Start with Windows, minimized to the tray")}
+                value={s.general.launchAtStartup}
+                onChange={async (v) => {
+                  await attempt(api.setAutostart(v), t("Could not change autostart"));
+                  save({ general: { launchAtStartup: v } });
+                }}
               />
-            </Row>
-            <Toggle
-              title={mac ? t("Close button keeps Prism in the menu bar") : t("Close button hides to the tray")}
-              hint={noTray ? t("Downloads keep running; quit with the power button in the toolbar") : mac ? t("Downloads keep running; quit from the menu bar icon") : t("Downloads keep running; quit from the tray menu")}
-              value={s.general.closeToTray}
-              onChange={(v) => save({ general: { closeToTray: v } })}
-            />
-            <Toggle
-              title={mac ? t("Hide the menu bar icon") : t("Hide the tray icon")}
-              hint={mac ? t("No menu bar icon; start Prism again to open its window.") : t("No tray icon; start Prism again to open its window.")}
-              value={s.general.hideTrayIcon}
-              onChange={(v) => save({ general: { hideTrayIcon: v } })}
-            />
-            {mac && (
-              <Toggle title={t("Hide the Dock icon")} hint={t("While Prism waits in the menu bar. The icon is back while its window is open")} value={s.general.hideDockIcon} onChange={(v) => save({ general: { hideDockIcon: v } })} />
-            )}
-          </Group>
+              <Toggle title={t("Start minimized")} value={s.general.startMinimized} onChange={(v) => save({ general: { startMinimized: v } })} />
+              <Toggle
+                title={t("Continue downloads when Prism starts")}
+                hint={t("What was downloading or waiting in a queue when Prism closed starts again")}
+                value={s.downloads.continueOnStart ?? false}
+                onChange={(v) => save({ downloads: { continueOnStart: v } })}
+              />
+              <Row title={t("Open on")}>
+                <Segmented
+                  size="sm"
+                  label={t("Open on")}
+                  value={s.appearance.startView === "unfinished" ? "unfinished" : "all"}
+                  onChange={(v) => save({ appearance: { startView: v } })}
+                  options={[
+                    { value: "all", label: t("All downloads") },
+                    { value: "unfinished", label: t("Unfinished") },
+                  ]}
+                />
+              </Row>
+              <Toggle
+                title={mac ? t("Close button keeps Prism in the menu bar") : t("Close button hides to the tray")}
+                hint={noTray ? t("Downloads keep running; quit with the power button in the toolbar") : mac ? t("Downloads keep running; quit from the menu bar icon") : t("Downloads keep running; quit from the tray menu")}
+                value={s.general.closeToTray}
+                onChange={(v) => save({ general: { closeToTray: v } })}
+              />
+              <Toggle
+                title={mac ? t("Hide the menu bar icon") : t("Hide the tray icon")}
+                hint={mac ? t("No menu bar icon; start Prism again to open its window.") : t("No tray icon; start Prism again to open its window.")}
+                value={s.general.hideTrayIcon}
+                onChange={(v) => save({ general: { hideTrayIcon: v } })}
+              />
+              {mac && (
+                <Toggle title={t("Hide the Dock icon")} hint={t("While Prism waits in the menu bar. The icon is back while its window is open")} value={s.general.hideDockIcon} onChange={(v) => save({ general: { hideDockIcon: v } })} />
+              )}
+            </Group>
+          )}
           <Group title={t("Updates")}>
-            <Toggle title={t("Check for updates automatically")} hint={t("Prism asks before installing; it restarts by itself and your downloads continue")} value={s.general.checkUpdates} onChange={(v) => save({ general: { checkUpdates: v } })} />
+            {!IS_MOBILE && (
+              <Toggle title={t("Check for updates automatically")} hint={t("Prism asks before installing; it restarts by itself and your downloads continue")} value={s.general.checkUpdates} onChange={(v) => save({ general: { checkUpdates: v } })} />
+            )}
             <Toggle
               title={t("Show announcements")}
               hint={t("Now and then, news from Prism's authors, like a new community or a survey. Prism downloads one small file from GitHub for them and sends nothing about you.")}
@@ -1043,7 +1047,9 @@ function Appearance({ s }: { s: Settings }) {
           <Toggle title={t("Liquid glass")} hint={t("Frosted, translucent sidebar & toolbars")} value={!s.appearance.reduceTransparency && !lightweight} disabled={lightweight} onChange={(v) => save({ appearance: { reduceTransparency: !v } })} />
           <Toggle title={t("Window material")} hint={IS_MAC ? t("Vibrancy behind the window (restart window)") : t("Mica / vibrancy behind the window (restart window)")} value={s.appearance.windowMaterial && !lightweight} disabled={lightweight} onChange={(v) => save({ appearance: { windowMaterial: v } })} />
           {/* Linux (#236): GTK gives a window its title bar when it's created, so the main window opens again with it. */}
-          <Toggle title={t("System title bar")} hint={IS_LINUX ? t("The system's own title bar and window frame instead of Prism's. The main window reopens to apply it.") : t("The system's own title bar and window frame instead of Prism's")} value={!!s.appearance.systemTitleBar} onChange={(v) => save({ appearance: { systemTitleBar: v } })} />
+          {!IS_MOBILE && (
+            <Toggle title={t("System title bar")} hint={IS_LINUX ? t("The system's own title bar and window frame instead of Prism's. The main window reopens to apply it.") : t("The system's own title bar and window frame instead of Prism's")} value={!!s.appearance.systemTitleBar} onChange={(v) => save({ appearance: { systemTitleBar: v } })} />
+          )}
           <Row title={t("Motion")}>
             <Segmented
               size="sm"

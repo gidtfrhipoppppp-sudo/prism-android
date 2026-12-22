@@ -22,11 +22,21 @@ pub fn data_dir() -> PathBuf {
     if let Some(portable) = portable_dir() {
         return portable;
     }
-    let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."));
-    if cfg!(target_os = "linux") {
-        base.join("prism")
-    } else {
-        base.join("Prism")
+    #[cfg(target_os = "android")]
+    {
+        // Android has no `$HOME`, `%APPDATA%` or XDG dirs, and the app's working directory is
+        // `/` (not writable). The shell sets `PRISM_DATA_DIR` to the app's data folder before
+        // the core starts; without it there is no safe place, so refuse to guess.
+        PathBuf::from(".")
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."));
+        if cfg!(target_os = "linux") {
+            base.join("prism")
+        } else {
+            base.join("Prism")
+        }
     }
 }
 
@@ -56,9 +66,18 @@ pub fn tools_dir() -> PathBuf {
 /// Default folder for finished downloads (`~/Downloads/Prism` style is avoided:
 /// IDM users expect category sub-folders directly under Downloads).
 pub fn default_download_dir() -> PathBuf {
-    dirs::download_dir()
-        .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
-        .unwrap_or_else(|| PathBuf::from("."))
+    #[cfg(target_os = "android")]
+    {
+        // App-private `.../files/Downloads`: always writable without permissions. Users pick a
+        // shared folder (Documents/Downloads/Music…) with the folder dialog in Settings.
+        data_dir().join("Downloads")
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        dirs::download_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
+            .unwrap_or_else(|| PathBuf::from("."))
+    }
 }
 
 pub fn ensure_dirs() -> std::io::Result<()> {

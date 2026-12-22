@@ -1143,17 +1143,26 @@ pub async fn show_main(app: AppHandle) -> CmdResult<()> {
 
 #[tauri::command]
 pub async fn set_autostart(app: AppHandle, enabled: bool) -> CmdResult<bool> {
-    use tauri_plugin_autostart::ManagerExt;
-    if let Some(result) = crate::packaged::set_autostart(enabled) {
-        return result;
+    #[cfg(not(target_os = "android"))]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        if let Some(result) = crate::packaged::set_autostart(enabled) {
+            return result;
+        }
+        let al = app.autolaunch();
+        if enabled { al.enable() } else { al.disable() }.map_err(err)?;
+        #[cfg(target_os = "linux")]
+        if enabled {
+            crate::appimage::fix_autostart_entry(&app.package_info().name);
+        }
+        al.is_enabled().map_err(err)
     }
-    let al = app.autolaunch();
-    if enabled { al.enable() } else { al.disable() }.map_err(err)?;
-    #[cfg(target_os = "linux")]
-    if enabled {
-        crate::appimage::fix_autostart_entry(&app.package_info().name);
+    #[cfg(target_os = "android")]
+    {
+        // Android has no per-app autostart entry to turn on or off.
+        let _ = (app, enabled);
+        Ok(false)
     }
-    al.is_enabled().map_err(err)
 }
 
 #[tauri::command]

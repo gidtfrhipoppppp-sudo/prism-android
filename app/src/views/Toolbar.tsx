@@ -10,7 +10,7 @@ import { canPause, canResume, displayName } from "../lib/present";
 import { useApp } from "../lib/store";
 import { attempt, useUi } from "../lib/ui";
 import { win } from "../lib/win";
-import { keyLabel } from "../lib/platform";
+import { IS_MOBILE, keyLabel } from "../lib/platform";
 
 /** Toolbar buttons Settings › Appearance can hide (#224, #222); Add URL, Resume, Pause and Delete
  *  always stay. */
@@ -92,7 +92,7 @@ export function Toolbar() {
           onClick={() => void actions.toggleLimiter()}
         />
       )}
-      {show("mini") && <IconButton icon="mini-mode" className="toolbar-wide-only" label={t("Mini window")} kbd="Ctrl Shift M" onClick={actions.toggleMini} />}
+      {!IS_MOBILE && show("mini") && <IconButton icon="mini-mode" className="toolbar-wide-only" label={t("Mini window")} kbd="Ctrl Shift M" onClick={actions.toggleMini} />}
       </div>
       <span className="spacer" data-tauri-drag-region />
       <SearchBox />

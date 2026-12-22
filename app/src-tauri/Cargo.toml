@@ -11,6 +11,11 @@ default-run = "prism"
 name = "prism"
 path = "src/main.rs"
 
+# Tauri needs a cdylib with the mobile entry point to build the Android app.
+[lib]
+name = "prism_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2.7", features = [] }
 
@@ -20,16 +25,9 @@ prism-native-host = { path = "../../crates/prism-native-host" }
 prism-torrent = { path = "../../crates/prism-torrent" }
 prism-send = { path = "../../crates/prism-send" }
 tauri = { version = "2.12", features = ["tray-icon", "image-png", "macos-private-api"] }
-tauri-plugin-single-instance = "2.5"
 tauri-plugin-notification = "2.6"
-tauri-plugin-autostart = "2.7"
 tauri-plugin-dialog = "2.8"
 tauri-plugin-opener = "2.7"
-tauri-plugin-window-state = "2.5"
-tauri-plugin-global-shortcut = "2.4"
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
-window-vibrancy = "0.8"
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -39,6 +37,18 @@ tracing-subscriber = { workspace = true }
 tracing-appender = "0.2"
 url = { workspace = true }
 arboard = { version = "3.6", default-features = false }
+
+# Desktop-only plugins: single instance, in-app updates, the process plugin, autostart, window
+# state and global shortcuts have no Android counterpart (or no meaning on mobile), and they
+# don't compile for Android targets, so the Android build leaves them out entirely.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-autostart = "2.7"
+tauri-plugin-window-state = "2.5"
+tauri-plugin-global-shortcut = "2.4"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+window-vibrancy = "0.8"
 
 [dev-dependencies]
 tempfile = { workspace = true }

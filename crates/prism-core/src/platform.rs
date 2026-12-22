@@ -250,6 +250,27 @@ mod imp {
     }
 }
 
+#[cfg(target_os = "android")]
+mod imp {
+    use super::*;
+
+    /// Android apps can't power the device; the OS owns the power button and the system
+    /// (Doze, app standby) manages sleep. Downloads run in the app's process and continue.
+    pub fn power(_action: PowerAction) -> PResult<()> {
+        Err(PlatformError::Unsupported)
+    }
+
+    pub fn set_keep_awake(_on: bool) {
+        // Keeping the screen on would need a wake lock through JNI; the app's process keeps
+        // running for downloads regardless (a foreground service is a later improvement).
+    }
+
+    pub fn schedule_wake(_unix_secs: i64) -> PResult<()> {
+        // AlarmManager would need JNI; not supported on this port.
+        Err(PlatformError::Unsupported)
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod imp {
     use super::*;

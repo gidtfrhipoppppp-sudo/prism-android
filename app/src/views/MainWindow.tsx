@@ -23,7 +23,7 @@ import { TitleRow } from "./TitleRow";
 import { UpdateBanner } from "./UpdateBanner";
 import { Toolbar } from "./Toolbar";
 import { listIds } from "./useListing";
-import { IS_MAC, shortcutCtrl, shortcutKey } from "../lib/platform";
+import { IS_MAC, IS_MOBILE, shortcutCtrl, shortcutKey } from "../lib/platform";
 
 const isTyping = (target: EventTarget | null) => {
   const el = target as HTMLElement | null;
@@ -101,7 +101,7 @@ export function MainWindow() {
         <TitleRow />
         <div className="banner-stack">
           <UpdateBanner />
-          {!compact && <ConnectBanner onOpen={() => useUi.getState().openSheet({ kind: "settings", section: "browser" })} />}
+          {!compact && !IS_MOBILE && <ConnectBanner onOpen={() => useUi.getState().openSheet({ kind: "settings", section: "browser" })} />}
         </div>
         <DownloadTable />
         {!compact && <BottomPane />}
