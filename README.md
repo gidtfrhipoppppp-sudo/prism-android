@@ -63,12 +63,10 @@ cd prism-android
 
 npm ci --prefix app
 
-# Generate the Android icons (from the 512px source icon)
+# Generate the Android icons (from the 512px source icon), then the Gradle project.
+# Tauri merges `src-tauri/tauri.android.conf.json` automatically for Android targets,
+# so no extra flags are needed.
 cd app/src-tauri && npx tauri icon icons/icon.png && cd ..
-
-# Generate the Gradle project, then build the APK.
-# The Android-specific config is used for both steps.
-export TAURI_CONFIG="$PWD/src-tauri/tauri.android.conf.json"
 
 npx tauri android init
 npx tauri android build --apk --target aarch64   # add --target armv7/i686/x86_64 for other ABIs
