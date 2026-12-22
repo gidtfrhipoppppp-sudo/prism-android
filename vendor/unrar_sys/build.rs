@@ -5,7 +5,8 @@ fn main() {
         if cfg!(target_env = "gnu") {
             println!("cargo:rustc-link-lib=pthread");
         }
-    } else {
+    } else if !cfg!(target_os = "android") {
+        // Android's bionic libc includes pthread; there is no separate libpthread to link.
         println!("cargo:rustc-link-lib=pthread");
     }
     let files: Vec<String> = [
