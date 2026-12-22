@@ -1,11 +1,14 @@
 fn main() {
+    // build.rs is compiled for the host, so cfg!(target_os) would describe the machine
+    // running the build rather than the target; ask cargo for the target instead.
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if cfg!(windows) {
         println!("cargo:rustc-flags=-lpowrprof");
         println!("cargo:rustc-link-lib=shell32");
         if cfg!(target_env = "gnu") {
             println!("cargo:rustc-link-lib=pthread");
         }
-    } else if !cfg!(target_os = "android") {
+    } else if target_os != "android" {
         // Android's bionic libc includes pthread; there is no separate libpthread to link.
         println!("cargo:rustc-link-lib=pthread");
     }
