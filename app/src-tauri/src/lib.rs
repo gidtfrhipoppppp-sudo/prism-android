@@ -43,6 +43,37 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
 pub(crate) static QUITTING: AtomicBool = AtomicBool::new(false);
+
+/// Android startup diagnostics during porting: sends breadcrumbs to a UDP listener on
+/// 127.0.0.1:45679 (a Termux-side capture script). Never touches the UI or blocks startup.
+#[cfg(target_os = "android")]
+mod diag {
+    use std::net::UdpSocket;
+
+    const ADDR: &str = "127.0.0.1:45679";
+
+    pub fn send(line: &str) {
+        if let Ok(sock) = UdpSocket::bind("127.0.0.1:0") {
+            let _ = sock.send_to(line.as_bytes(), ADDR);
+        }
+    }
+
+    pub fn send_long(tag: &str, text: &str) {
+        if text.is_empty() {
+            send(&format!("{tag}: <empty>"));
+            return;
+        }
+        for (i, chunk) in text.as_bytes().chunks(1000).enumerate() {
+            let chunk = String::from_utf8_lossy(chunk);
+            send(&format!("{tag}[{i}]: {chunk}"));
+        }
+    }
+}
+
+/// Android: the log writer can only be opened after the app data dir is known (in `setup`),
+/// so the guard lives here until exit.
+static LOG_GUARD: std::sync::Mutex<Option<tracing_appender::non_blocking::WorkerGuard>> =
+    std::sync::Mutex::new(None);
 /// Started with `--background` / `--minimized` (autostart at login passes `--background`).
 pub(crate) static STARTED_IN_BACKGROUND: AtomicBool = AtomicBool::new(false);
 
@@ -70,6 +101,8 @@ fn leave_windows_folder() {
 /// entry (through `tauri::mobile_entry_point`) on devices.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "android")]
+    diag::send("run: entered");
     // Linux: WebKitGTK picks its renderer itself (#36, #41, #44). Prism 1.1.8–1.2.2 forced the
     // previous one (WEBKIT_DISABLE_DMABUF_RENDERER=1) for less memory, which left windows empty,
     // half drawn or no longer redrawn on KDE Plasma (Intel), Hyprland (AMD) and XWayland. A
@@ -82,7 +115,12 @@ pub fn run() {
         .any(|a| a == "--background" || a == "--minimized")
         || (args.len() == 1 && packaged::started_by_startup_task());
     STARTED_IN_BACKGROUND.store(background, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(target_os = "android"))]
     let mut log_guard = init_logging();
+    #[cfg(target_os = "android")]
+    let mut log_guard: Option<tracing_appender::non_blocking::WorkerGuard> = None;
+    #[cfg(target_os = "android")]
+    diag::send("run: after logging");
     #[cfg(unix)]
     raise_open_file_limit();
     #[cfg(windows)]
@@ -97,13 +135,14 @@ pub fn run() {
     // Release builds have no console: make sure a panic always reaches the log file.
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        tracing::error!(
-            "panic: {info}
-{}",
-            std::backtrace::Backtrace::force_capture()
-        );
+        let backtrace = std::backtrace::Backtrace::force_capture();
+        tracing::error!("panic: {info}\n{backtrace}");
+        #[cfg(target_os = "android")]
+        diag::send_long("PANIC", &format!("panic: {info}\n{backtrace}"));
         default_hook(info);
     }));
+    #[cfg(target_os = "android")]
+    diag::send("run: before Builder");
 
     // Plugins: the desktop-only ones (single instance, updater, process, autostart, window
     // state) are registered only on desktop — they don't compile for Android and have no
@@ -150,25 +189,44 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
+            #[cfg(target_os = "android")]
+            diag::send("setup: entered");
             let handle = app.handle().clone();
             // Android has no per-user folders: the app's own data directory is the home of the
             // database, downloads and settings. Set it before the core starts so every
             // `prism_core::paths` call lands in a writable, app-private folder.
             #[cfg(target_os = "android")]
-            if let Ok(dir) = handle.path().app_data_dir() {
-                // SAFETY: this runs once, before the core spawns any threads that read the
-                // environment, so no other thread can be racing this write.
-                unsafe {
-                    std::env::set_var(prism_core::paths::DATA_DIR_ENV, &dir);
+            match handle.path().app_data_dir() {
+                Ok(dir) => {
+                    diag::send(&format!("setup: app_data_dir={}", dir.display()));
+                    // SAFETY: this runs once, before the core spawns any threads that read the
+                    // environment, so no other thread can be racing this write.
+                    unsafe {
+                        std::env::set_var(prism_core::paths::DATA_DIR_ENV, &dir);
+                    }
+                    diag::send(&format!(
+                        "setup: create_dir_all={:?}",
+                        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())
+                    ));
+                    // The log writer can now open a file in the app's private data dir.
+                    *LOG_GUARD.lock().unwrap() = init_logging();
+                    diag::send("setup: logging initialized");
                 }
-                let _ = std::fs::create_dir_all(&dir);
+                Err(e) => diag::send(&format!("setup: app_data_dir ERR: {e}")),
             }
-            let core = tauri::async_runtime::block_on(Core::start(CoreOptions::default()))
-                .map_err(|e| format!("Prism failed to start: {e:#}"))?;
+            let started = tauri::async_runtime::block_on(Core::start(CoreOptions::default()));
+            #[cfg(target_os = "android")]
+            match &started {
+                Ok(_) => diag::send("setup: Core::start ok"),
+                Err(e) => diag::send_long("setup: Core::start ERR", &format!("{e:#}")),
+            }
+            let core = started.map_err(|e| format!("Prism failed to start: {e:#}"))?;
             app.manage(core.clone());
             send::init(&handle);
             announcements::init(&handle);
             tray::create(&handle)?;
+            #[cfg(target_os = "android")]
+            diag::send("setup: core and stubs ready");
             #[cfg(target_os = "macos")]
             mac_menu(&handle)?;
             #[cfg(windows)]
@@ -246,6 +304,8 @@ pub fn run() {
             std::thread::spawn(move || integration::refresh_extension_copies(&h));
             handle_args(&handle, &std::env::args().collect::<Vec<_>>());
             core.arm_wake_timers();
+            #[cfg(target_os = "android")]
+            diag::send("setup: done");
             // Fetch yt-dlp/deno (and ffmpeg if there is no system copy) in the background so the
             // first "Download video" click doesn't wait for a tool download. yt-dlp is then
             // brought up to date once a day while Prism runs: sites change faster than Prism
@@ -435,11 +495,23 @@ pub fn run() {
             send::send_clear_history,
             send::send_inspect,
             send::open_send,
-        ])
+        ]);
+    #[cfg(target_os = "android")]
+    diag::send("run: building app");
+    let app = app
         .build(main_window_title_bar(tauri::generate_context!()))
         .expect("error while building Prism");
+    #[cfg(target_os = "android")]
+    diag::send("run: app built");
 
     app.run(move |app, event| {
+        #[cfg(target_os = "android")]
+        match &event {
+            RunEvent::Ready => diag::send("event: Ready"),
+            RunEvent::Resumed => diag::send("event: Resumed"),
+            RunEvent::Exit => diag::send("event: Exit"),
+            _ => {}
+        }
         // Prism lives in the tray: closing the last window must not exit. (Android has no tray
         // and the system owns quitting — don't block its exit.)
         #[cfg(not(target_os = "android"))]
@@ -460,6 +532,10 @@ pub fn run() {
             }
             // The process ends without returning from here: write out the last log lines.
             drop(log_guard.take());
+            #[cfg(target_os = "android")]
+            {
+                *LOG_GUARD.lock().unwrap() = None;
+            }
         }
     });
 }
