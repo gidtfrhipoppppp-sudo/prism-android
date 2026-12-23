@@ -51,12 +51,34 @@ jobs:
 
       - name: Build the APK
         working-directory: app
-        run: npx tauri android build --debug --apk --target aarch64
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Sign the APK with the Android debug key
+        working-directory: app
+        # Debug builds carry huge unstripped symbols (~600 MB). The release build is
+        # ~40 MB; sign it with a throwaway debug key so the artifact is installable.
+        run: |
+          set -euo pipefail
+          build_tools="$ANDROID_HOME/build-tools/34.0.0"
+          apk_dir="src-tauri/gen/android/app/build/outputs/apk/universal/release"
+          unsigned="$(find "$apk_dir" -name '*-unsigned.apk' | head -n 1)"
+          test -n "$unsigned"
+          keytool -genkeypair -noprompt \
+            -keystore "$RUNNER_TEMP/debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          "$build_tools/zipalign" -f -p 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+          "$build_tools/apksigner" sign \
+            --ks "$RUNNER_TEMP/debug.keystore" \
+            --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out prism-android-debug-signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$build_tools/apksigner" verify --print-certs prism-android-debug-signed.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: prism-android-apk
-          path: |
-            app/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: app/prism-android-debug-signed.apk
           if-no-files-found: error

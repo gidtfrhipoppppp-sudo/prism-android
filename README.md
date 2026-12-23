@@ -49,7 +49,8 @@ UI, running in the system WebView.
 ### Via GitHub Actions (easiest)
 
 Push to this repository — the [`.github/workflows/android.yml`](.github/workflows/android.yml)
-workflow builds an **aarch64 debug APK** and uploads it as an artifact. Trigger it manually from
+workflow builds an **aarch64 release APK**, signs it with an Android debug key, and
+uploads it as an artifact. Trigger it manually from
 the *Actions* tab (`workflow_dispatch`) if you only want the artifact.
 
 ### Locally
@@ -69,15 +70,15 @@ npm ci --prefix app
 cd app/src-tauri && npx tauri icon icons/icon.png && cd ..
 
 npx tauri android init
-npx tauri android build --debug --apk --target aarch64   # add --target armv7/i686/x86_64 for other ABIs
+npx tauri android build --apk --target aarch64   # add --target armv7/i686/x86_64 for other ABIs
 
-# The APK lands in:
-#   app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/
+# The unsigned APK lands in:
+#   app/src-tauri/gen/android/app/build/outputs/apk/universal/release/
 ```
 
 ### Release signing
 
-The workflow builds a debug APK signed with the Android debug key, so the artifact is installable. For a release APK,
+The workflow signs the release APK with the Android debug key, so the artifact is installable. For a release APK,
 create a keystore (`keytool -genkey -v -keystore release.keystore -alias prism -keyalg RSA -keysize 2048 -validity 10000`),
 add it and its password as GitHub secrets (`KEYSTORE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
 `KEY_PASSWORD`), and point the Gradle `release` signingConfig at them.
