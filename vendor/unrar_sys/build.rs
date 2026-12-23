@@ -98,7 +98,16 @@ fn main() {
         .then(|| android_cxx_lib_dir(&build, &target))
         .flatten();
     if let Some(dir) = &android_lib_dir {
-        println!("cargo:rustc-link-search=native={}", dir.display());
+        // Stage the archives in OUT_DIR instead of adding the NDK sysroot to the
+        // linker search path: that directory also holds a static libc.a which
+        // would shadow bionic's libc.so and clash with Rust's unwinder symbols.
+        let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
+        for name in ["libc++_static.a", "libc++abi.a"] {
+            std::fs::copy(dir.join(name), out_dir.join(name)).unwrap_or_else(|e| {
+                panic!("failed to copy NDK {name} from {}: {e}", dir.display())
+            });
+        }
+        println!("cargo:rustc-link-search=native={}", out_dir.display());
     }
     build.compile("libunrar.a");
     if android_lib_dir.is_some() {
