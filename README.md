@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href=".github/workflows/android.yml"><img alt="Android build" src="https://img.shields.io/github/actions/workflow/status/FortoGraphy/prism-android/android.yml?style=flat-square"></a>
+  <a href=".github/workflows/android.yml"><img alt="Android build" src="https://img.shields.io/github/actions/workflow/status/gidtfrhipoppppp-sudo/prism-android/android.yml?style=flat-square"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2ecc71?style=flat-square"></a>
   <img alt="Platform: Android" src="https://img.shields.io/badge/Android-3DDC84?style=flat-square">
 </p>
@@ -26,7 +26,7 @@ UI, running in the system WebView.
 > (browser integration, tray, self-updater, window material) are stubbed out on Android. The UI is
 > the desktop layout running in a phone-sized WebView; a proper mobile layout is the main
 > remaining work. Build artifacts come from the
-> [GitHub Actions "Android build" workflow](https://github.com/FortoGraphy/prism-android/actions).
+> [GitHub Actions "Android build" workflow](https://github.com/gidtfrhipoppppp-sudo/prism-android/actions).
 > APKs are **debug-signed** — install with "unknown sources" enabled.
 
 ## What works on Android (v1)
@@ -58,7 +58,7 @@ Prerequisites: Node 20, JDK 17, Android SDK + NDK 26, Rust with the
 `aarch64-linux-android` target (or your device's ABI).
 
 ```sh
-git clone https://github.com/FortoGraphy/prism-android
+git clone https://github.com/gidtfrhipoppppp-sudo/prism-android
 cd prism-android
 
 npm ci --prefix app
@@ -69,7 +69,7 @@ npm ci --prefix app
 cd app/src-tauri && npx tauri icon icons/icon.png && cd ..
 
 npx tauri android init
-npx tauri android build --apk --target aarch64   # add --target armv7/i686/x86_64 for other ABIs
+npx tauri android build --debug --apk --target aarch64   # add --target armv7/i686/x86_64 for other ABIs
 
 # The APK lands in:
 #   app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/
@@ -77,7 +77,7 @@ npx tauri android build --apk --target aarch64   # add --target armv7/i686/x86_6
 
 ### Release signing
 
-The workflow signs with the Android debug key so the artifact is installable. For a release APK,
+The workflow builds a debug APK signed with the Android debug key, so the artifact is installable. For a release APK,
 create a keystore (`keytool -genkey -v -keystore release.keystore -alias prism -keyalg RSA -keysize 2048 -validity 10000`),
 add it and its password as GitHub secrets (`KEYSTORE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
 `KEY_PASSWORD`), and point the Gradle `release` signingConfig at them.
