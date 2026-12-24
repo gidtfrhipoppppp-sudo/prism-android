@@ -54,6 +54,7 @@ export default function CaptureWindow({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const [free, setFree] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const touched = useRef({ name: false, dir: false, category: false });
   const categories = useApp((s) => s.categories);
   const showCats = useCategoriesShown();
@@ -89,7 +90,8 @@ export default function CaptureWindow({ id }: { id: string }) {
     close();
   };
   const confirm = async (mode: StartMode) => {
-    if (!cap) return;
+    if (!cap || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     const item = await attempt(
       api.confirmCapture({
@@ -109,6 +111,7 @@ export default function CaptureWindow({ id }: { id: string }) {
     );
     setBusy(false);
     if (item) close();
+    else submitting.current = false;
   };
 
   if (missing)

@@ -6,6 +6,7 @@ import { Icon } from "../design/icons";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { isTorrentLink, looksLikeUrl } from "../lib/present";
+import { IS_MOBILE } from "../lib/platform";
 import { hexEncode } from "../lib/route";
 import { readClipboardText, win } from "../lib/win";
 
@@ -34,10 +35,21 @@ export default function AddUrlWindow() {
     setBusy(true);
     setError("");
     try {
-      if (model) await api.openWindow("model", hexEncode(url.trim()));
-      else if (torrent) await api.openWindow("torrent", hexEncode(url.trim()));
-      else await api.addUrl({ url: url.trim(), username: auth ? user : undefined, password: auth ? pass : undefined });
-      await win.close();
+      if (IS_MOBILE) {
+        // One Android webview: the dialog route becomes the next view (capture/torrent/model)
+        // rather than opening a second window; do not reset it afterwards.
+        if (model) await api.openWindow("model", hexEncode(url.trim()));
+        else if (torrent) await api.openWindow("torrent", hexEncode(url.trim()));
+        else {
+          const cap = await api.addUrl({ url: url.trim(), username: auth ? user : undefined, password: auth ? pass : undefined });
+          if (cap?.id) await api.openWindow("capture", cap.id);
+        }
+      } else {
+        if (model) await api.openWindow("model", hexEncode(url.trim()));
+        else if (torrent) await api.openWindow("torrent", hexEncode(url.trim()));
+        else await api.addUrl({ url: url.trim(), username: auth ? user : undefined, password: auth ? pass : undefined });
+        await win.close();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

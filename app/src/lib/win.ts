@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { api, inTauri } from "./api";
+import { parseRoute } from "./route";
 import { IS_MOBILE } from "./platform";
 import { demoHost } from "./demoHost";
 
@@ -23,6 +24,12 @@ export const win = {
    * goes through the normal close request (to the tray, if enabled). */
   close: async () => {
     demoHost()?.close(window);
+    if (IS_MOBILE && parseRoute(location.hash).name !== "main") {
+      // Android has a single webview ("main"): a dialog is a hash route, so closing it goes
+      // back to the main view instead of closing the whole window.
+      await api.disposeWindow().catch(() => undefined);
+      return;
+    }
     const w = await current();
     if (!w) return;
     if (w.label === "main") await w.close();

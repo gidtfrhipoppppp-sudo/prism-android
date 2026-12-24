@@ -1178,6 +1178,12 @@ pub async fn open_window(app: AppHandle, kind: String, id: Option<String>) -> Cm
 /// Closes the calling window for good (a dialog; the main window has its own close request).
 #[tauri::command]
 pub async fn dispose_window(window: tauri::WebviewWindow) -> CmdResult<()> {
+    #[cfg(target_os = "android")]
+    {
+        // One webview ("main") runs every dialog as a hash route; disposing returns to the list.
+        windows::dispose(&window);
+    }
+    #[cfg(not(target_os = "android"))]
     if window.label() != "main" {
         windows::dispose(&window);
     }

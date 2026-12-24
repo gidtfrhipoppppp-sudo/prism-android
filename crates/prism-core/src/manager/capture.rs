@@ -768,8 +768,15 @@ impl Core {
             .captures
             .remove(&d.id)
             .ok_or_else(|| anyhow!("capture expired"))?;
-        let mut n = pending.item;
-        let info = pending.info;
+        let PendingCapture {
+            info,
+            item,
+            peek,
+            fallback_name,
+            opened,
+        } = pending;
+        let mut n = item.clone();
+        let restore_info = info.clone();
         let save_dir = d.save_dir.clone().unwrap_or(info.save_dir.clone());
         let category = d.category.clone().unwrap_or(info.category.clone());
         if d.remember_dir {
@@ -799,7 +806,23 @@ impl Core {
         }
         n.conflict = d.conflict.or(Some(ConflictAction::Rename));
         n.open_when_finished = d.open_when_finished;
-        let mut items = self.add_items(vec![n], d.mode)?;
+        let mut items = match self.add_items(vec![n], d.mode) {
+            Ok(items) => items,
+            Err(e) => {
+                // Keep the dialog alive on a failed add so the user can fix the path and retry.
+                self.0.state.lock().captures.insert(
+                    d.id,
+                    PendingCapture {
+                        info: restore_info,
+                        item,
+                        peek,
+                        fallback_name,
+                        opened,
+                    },
+                );
+                return Err(e);
+            }
+        };
         let item = items.pop().ok_or_else(|| anyhow!("nothing added"))?;
         if let Some(final_url) = info.final_url {
             self.with_item(&item.id, |i| {
