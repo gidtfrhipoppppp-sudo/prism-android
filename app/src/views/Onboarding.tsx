@@ -152,13 +152,15 @@ function Ready() {
       </span>
       <h1>{t("You’re all set")}</h1>
       <p>
-        {tr("Press {keys} to add a link, drop links anywhere on the window, or just download from your browser.", {
-          keys: (
-            <>
-              <span className="kbd">{keyLabel("Ctrl")}</span> <span className="kbd">N</span>
-            </>
-          ),
-        })}
+        {IS_MOBILE
+          ? t("Share a link or .torrent file to Prism from your browser, or add a link with the + button.")
+          : tr("Press {keys} to add a link, drop links anywhere on the window, or just download from your browser.", {
+              keys: (
+                <>
+                  <span className="kbd">{keyLabel("Ctrl")}</span> <span className="kbd">N</span>
+                </>
+              ),
+            })}
       </p>
       <GuideOffer />
       <StarCard />

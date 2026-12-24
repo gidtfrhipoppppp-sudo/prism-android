@@ -8,6 +8,7 @@ import { openUrl, REPO_URL } from "../lib/links";
 import { useApp } from "../lib/store";
 import { toast } from "../lib/ui";
 import { scheduleUpdateChecks, windowEnv } from "../lib/update-schedule";
+import { IS_MOBILE } from "../lib/platform";
 
 const SITE = "https://prismdl.site/#download";
 const RELEASES = `${REPO_URL}/releases`;
@@ -91,7 +92,7 @@ export function UpdateBanner() {
   const { info, later, phase, progress } = useUpdate();
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || IS_MOBILE) return;
     // 5 s after start, every hour, and on coming back to the window after 30 min.
     return scheduleUpdateChecks(() => void checkForUpdates(), () => lastCheckAt, windowEnv);
   }, [enabled]);

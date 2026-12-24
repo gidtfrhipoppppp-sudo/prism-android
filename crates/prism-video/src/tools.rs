@@ -535,7 +535,8 @@ fn build_http_client(
     follow_redirects: bool,
     https_only: bool,
 ) -> Result<reqwest::Client> {
-    let mut b = reqwest::Client::builder()
+    let mut b = prism_engine::tls_client_builder()
+        .map_err(VideoError::Other)?
         .user_agent(concat!(
             "Prism/",
             env!("CARGO_PKG_VERSION"),

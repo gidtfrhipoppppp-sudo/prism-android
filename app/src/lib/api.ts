@@ -287,6 +287,8 @@ export const api = {
   startFilesDrag: (ids: string[]) => invoke<void>("start_files_drag", { ids }),
   /** Shows a file selected in its folder. */
   openPath: (path: string) => invoke<void>("open_path", { path }),
+  storageStatus: () => invoke<StorageStatus>("storage_status"),
+  requestStorageAccess: () => invoke<void>("request_storage_access"),
   /** A newer Prism release, or null when up to date. */
   checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
   /** Downloads, installs and restarts into the update (progress: `update-progress` events). */
@@ -393,6 +395,14 @@ export interface UpdateInfo {
   notes?: string | null;
   /** false for deb/rpm/portable installs: point to the website instead. */
   canInstall: boolean;
+}
+
+export interface StorageStatus {
+  allFiles: boolean;
+  sdk: number;
+  publicDownload: string;
+  appDownload: string;
+  defaultDownload: string;
 }
 
 export interface IntegrationStatus {

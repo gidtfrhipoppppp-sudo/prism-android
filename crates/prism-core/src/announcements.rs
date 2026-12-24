@@ -101,7 +101,8 @@ async fn fetch(core: &Core, url: &str, etag: Option<&str>) -> anyhow::Result<Fet
         anyhow::ensure!(bytes.len() <= MAX_BYTES, "the feed is too big");
         return Ok(Fetched::New(serde_json::from_slice(&bytes)?, None));
     }
-    let mut builder = reqwest::Client::builder()
+    let mut builder = prism_engine::tls_client_builder()
+        .map_err(anyhow::Error::msg)?
         .user_agent(format!("Prism/{}", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(15));

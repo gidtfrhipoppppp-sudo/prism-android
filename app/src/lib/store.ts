@@ -2,10 +2,11 @@
 // the 4 Hz progress stream only re-renders the rows that changed.
 
 import { create } from "zustand";
-import { api, onCoreEvent } from "./api";
+import { api, onCoreEvent, type StorageStatus } from "./api";
 import { isAsleep, onAsleepChange } from "./asleep";
 import { parseHex, setCustomAccent } from "./color";
 import { parseRoute } from "./route";
+import { IS_MOBILE } from "./platform";
 import { customSoundFile, NATIVE_SOUNDS, soundFile } from "./sounds";
 import { applyZoom, uiZoom } from "./zoom";
 import type {
@@ -49,8 +50,11 @@ export interface AppState {
   postAction: { action: string; deadline: number } | null;
   /** Finished downloads whose file is gone from its folder (#225), checked by `refreshMissing`. */
   missing: Record<string, true>;
+  storageStatus: StorageStatus | null;
 
   init: () => Promise<void>;
+  applyStorageStatus: (status: StorageStatus) => Promise<void>;
+  refreshStorage: () => Promise<void>;
   refreshMissing: () => Promise<void>;
   setView: (v: View) => void;
   select: (ids: string[], anchor?: string | null) => void;
@@ -84,6 +88,29 @@ export const useApp = create<AppState>((set, get) => ({
   sort: { key: "added", dir: -1 },
   postAction: null,
   missing: {},
+  storageStatus: null,
+
+  applyStorageStatus: async (status) => {
+    const prev = get().storageStatus;
+    set({ storageStatus: status });
+    if (!IS_MOBILE) return;
+    const st = get();
+    const old = st.settings?.downloads.defaultDir;
+    // Android: the first launch before All files access uses the app-specific folder. Once the
+    // user grants access, move a default that was never picked by hand to the shared Download
+    // folder (the same path `prism-core` now uses for new installs).
+    const fallback = !!old && (old === status.appDownload || old === `${st.dataDir}/Downloads` || old === `${st.dataDir}/downloads`);
+    if (status.allFiles && !prev?.allFiles && fallback && old !== status.defaultDownload) {
+      const next = await api.updateSettings({ downloads: { defaultDir: status.defaultDownload } }).catch(() => null);
+      if (next) get().applySettings(next);
+    }
+  },
+
+  refreshStorage: async () => {
+    if (!IS_MOBILE) return;
+    const status = await api.storageStatus().catch(() => null);
+    if (status) await get().applyStorageStatus(status);
+  },
 
   refreshMissing: async () => {
     const ids = await api.missingFiles().catch(() => null);
@@ -115,6 +142,10 @@ export const useApp = create<AppState>((set, get) => ({
     });
     applyAppearance(boot.settings);
     await onCoreEvent(handleEvent);
+    if (IS_MOBILE) {
+      const status = await api.storageStatus().catch(() => null);
+      if (status) await get().applyStorageStatus(status);
+    }
   },
 
   setView: (view) => set({ view, selection: [], anchor: null }),

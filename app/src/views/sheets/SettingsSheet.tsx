@@ -51,7 +51,11 @@ export const SECTIONS: Section[] = (
     { id: "statistics", label: tk("Statistics"), icon: "stats" },
     { id: "about", label: tk("About Prism"), icon: "info" },
   ] as Section[]
-).filter((x) => !(x.id === "browser" && (demoHost() || IS_MOBILE))); // no browser to connect to in the live demo or on Android
+).filter(
+  (x) =>
+    !(x.id === "browser" && (demoHost() || IS_MOBILE)) && // no browser to connect to in the live demo or on Android
+    !(IS_MOBILE && ["automation", "shortcuts", "security", "video"].includes(x.id)), // desktop-only tools
+);
 
 const save = (patch: DeepPartial<Settings>) => void patchSettings(patch);
 const DEFAULT_HUB = "https://huggingface.co";
@@ -307,6 +311,7 @@ const Toggle = ({ title, hint, value, onChange, disabled }: { title: string; hin
 );
 
 function SectionBody({ id, s }: { id: string; s: Settings }) {
+  const storage = useApp((st) => st.storageStatus);
   switch (id) {
     case "general": {
       // macOS calls the notification area the menu bar, and the texts say so everywhere else.
@@ -458,10 +463,12 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
               />
             </Row>
           </Group>
-          <Group title={t("Clipboard")}>
-            <Toggle title={t("Watch the clipboard for links")} value={s.clipboard.monitor} onChange={(v) => save({ clipboard: { monitor: v } })} />
-            <Toggle title={t("Ask before adding copied links")} hint={t("Off = copied links go straight into the list, to start whenever you want")} value={s.clipboard.ask} onChange={(v) => save({ clipboard: { ask: v } })} />
-          </Group>
+          {!IS_MOBILE && (
+            <Group title={t("Clipboard")}>
+              <Toggle title={t("Watch the clipboard for links")} value={s.clipboard.monitor} onChange={(v) => save({ clipboard: { monitor: v } })} />
+              <Toggle title={t("Ask before adding copied links")} hint={t("Off = copied links go straight into the list, to start whenever you want")} value={s.clipboard.ask} onChange={(v) => save({ clipboard: { ask: v } })} />
+            </Group>
+          )}
         </>
       );
     }
@@ -491,6 +498,48 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
               />
             </Row>
           </Group>
+          {IS_MOBILE && storage && (
+            <Group title={t("Android storage")}>
+              <Row title={t("Current download folder")} hint={storage.defaultDownload}>
+                <span className={`badge ${storage.allFiles ? "badge--success" : "badge--warning"}`}>
+                  <Icon name={storage.allFiles ? "status-completed" : "warning"} size={12} strokeWidth={2} />
+                  {storage.allFiles ? t("Shared storage access") : t("App storage only")}
+                </span>
+              </Row>
+              {!storage.allFiles && (
+                <>
+                  <Row
+                    title={t("Allow access to shared storage")}
+                    hint={t("Needed to save into the public Download folder that Files, other apps and USB transfers can see. Without it, Prism saves in its own app folder.")}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--sm"
+                      onClick={() =>
+                        void (async () => {
+                          try {
+                            await api.requestStorageAccess();
+                            toast(t("Turn on All files access for Prism in the system screen, then come back"), { kind: "success" });
+                            window.setTimeout(() => void useApp.getState().refreshStorage(), 1200);
+                          } catch (e) {
+                            toast(t("Could not open storage settings"), { kind: "error", body: String(e) });
+                          }
+                        })()
+                      }
+                    >
+                      <Icon name="folder-open" size={14} /> {t("Grant access")}
+                    </button>
+                  </Row>
+                </>
+              )}
+              <Row title={t("Folders")} align="start">
+                <div className="srow__txt">
+                  <div className="srow__t2 t-mono">{storage.publicDownload || "—"}</div>
+                  <div className="srow__t2 t-mono">{storage.appDownload || "—"}</div>
+                </div>
+              </Row>
+            </Group>
+          )}
           <Group title={t("Engine")}>
             <Row title={t("Connections per download")} hint={t("Prism splits files into this many segments (work-stealing keeps all busy)")}>
               <NumberField value={s.downloads.defaultConnections} min={1} max={s.downloads.maxConnections} label={t("Connections per download")} onCommit={(v) => save({ downloads: { defaultConnections: v } })} width={90} />
@@ -686,7 +735,22 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
       return (
         <>
           <Group title={t("Notifications")}>
-            <Toggle title={t("System notifications")} hint={t("When downloads finish or fail while Prism is in the background")} value={s.general.notifications} onChange={(v) => save({ general: { notifications: v } })} />
+            <Toggle
+              title={t("System notifications")}
+              hint={t("When downloads finish or fail while Prism is in the background")}
+              value={s.general.notifications}
+              onChange={async (v) => {
+                save({ general: { notifications: v } });
+                if (v && IS_MOBILE) {
+                  try {
+                    const n = await import("@tauri-apps/plugin-notification");
+                    if (!(await n.isPermissionGranted())) await n.requestPermission();
+                  } catch {
+                    /* permission plugin unavailable */
+                  }
+                }
+              }}
+            />
           </Group>
           <Group title={t("Sounds")}>
             <Toggle title={t("Play sounds")} value={s.sounds.enabled} onChange={(v) => save({ sounds: { enabled: v } })} />
@@ -1045,7 +1109,9 @@ function Appearance({ s }: { s: Settings }) {
       <div className="twocol">
         <Group title={t("Materials & motion")}>
           <Toggle title={t("Liquid glass")} hint={t("Frosted, translucent sidebar & toolbars")} value={!s.appearance.reduceTransparency && !lightweight} disabled={lightweight} onChange={(v) => save({ appearance: { reduceTransparency: !v } })} />
-          <Toggle title={t("Window material")} hint={IS_MAC ? t("Vibrancy behind the window (restart window)") : t("Mica / vibrancy behind the window (restart window)")} value={s.appearance.windowMaterial && !lightweight} disabled={lightweight} onChange={(v) => save({ appearance: { windowMaterial: v } })} />
+          {!IS_MOBILE && (
+            <Toggle title={t("Window material")} hint={IS_MAC ? t("Vibrancy behind the window (restart window)") : t("Mica / vibrancy behind the window (restart window)")} value={s.appearance.windowMaterial && !lightweight} disabled={lightweight} onChange={(v) => save({ appearance: { windowMaterial: v } })} />
+          )}
           {/* Linux (#236): GTK gives a window its title bar when it's created, so the main window opens again with it. */}
           {!IS_MOBILE && (
             <Toggle title={t("System title bar")} hint={IS_LINUX ? t("The system's own title bar and window frame instead of Prism's. The main window reopens to apply it.") : t("The system's own title bar and window frame instead of Prism's")} value={!!s.appearance.systemTitleBar} onChange={(v) => save({ appearance: { systemTitleBar: v } })} />
@@ -1735,9 +1801,11 @@ function About() {
       <h2>Prism</h2>
       <p className="text-secondary">{t("Version {version}", { version })}</p>
       <div className="inline" style={{ justifyContent: "center" }}>
-        <button type="button" className="btn" onClick={() => void checkForUpdates(true)}>
-          <Icon name="refresh-url" size={15} /> {t("Check for updates")}
-        </button>
+        {!IS_MOBILE && (
+          <button type="button" className="btn" onClick={() => void checkForUpdates(true)}>
+            <Icon name="refresh-url" size={15} /> {t("Check for updates")}
+          </button>
+        )}
         <button type="button" className="btn btn--ghost" onClick={() => useUi.getState().openSheet({ kind: "whatsnew" })}>
           <Icon name="star" size={15} /> {t("What's new")}
         </button>

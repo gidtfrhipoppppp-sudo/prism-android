@@ -12,17 +12,49 @@ use crate::request::{HttpPreference, ProxyConfig};
 pub(crate) const MAX_REDIRECTS: usize = 10;
 
 /// Builds the base rustls configuration: aws-lc-rs provider + the OS trust store
-/// (rustls-platform-verifier). Cloning it shares the TLS session cache, so workers of the same
-/// download resume TLS sessions instead of doing full handshakes.
+/// (rustls-platform-verifier). On Android the bundled Mozilla root store is used instead, as
+/// the Android platform verifier needs a Kotlin component the app does not include. Cloning it
+/// shares the TLS session cache, so workers of the same download resume TLS sessions instead of
+/// doing full handshakes.
 pub(crate) fn base_tls_config() -> Result<rustls::ClientConfig, String> {
-    use rustls_platform_verifier::BuilderVerifierExt;
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
-        .with_platform_verifier()
-        .map_err(|e| e.to_string())
-        .map(|b| b.with_no_client_auth())
+    #[cfg(not(target_os = "android"))]
+    {
+        use rustls_platform_verifier::BuilderVerifierExt;
+        rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| e.to_string())?
+            .with_platform_verifier()
+            .map_err(|e| e.to_string())
+            .map(|b| b.with_no_client_auth())
+    }
+    #[cfg(target_os = "android")]
+    {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        Ok(rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| e.to_string())?
+            .with_root_certificates(roots)
+            .with_no_client_auth())
+    }
+}
+
+/// A [`reqwest::ClientBuilder`] whose TLS backend works on this platform.
+///
+/// On Android reqwest's default builder would reach for the Android platform verifier, which
+/// panics because its Kotlin component is not present in the app; this returns a builder with the
+/// bundled root store configured instead. Elsewhere it is reqwest's default builder unchanged.
+pub fn tls_client_builder() -> Result<reqwest::ClientBuilder, String> {
+    let builder = reqwest::Client::builder();
+    #[cfg(target_os = "android")]
+    {
+        Ok(builder.tls_backend_preconfigured(base_tls_config()?))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(builder)
+    }
 }
 
 /// Everything needed to build a client for a download.

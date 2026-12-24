@@ -49,6 +49,9 @@ jobs:
         working-directory: app
         run: npx tauri android init
 
+      - name: Patch Android manifest (storage permissions, FileProvider, Share/Open intents)
+        run: python3 .github/scripts/patch-android-manifest.py
+
       - name: Build the APK
         working-directory: app
         run: npx tauri android build --apk --target aarch64

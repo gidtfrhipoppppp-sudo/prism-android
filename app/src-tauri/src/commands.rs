@@ -305,6 +305,9 @@ pub async fn set_torrent_files(
 
 #[tauri::command]
 pub async fn read_torrent_file(path: PathBuf) -> CmdResult<prism_torrent::TorrentSource> {
+    #[cfg(target_os = "android")]
+    let bytes = crate::android::read_file(&path.to_string_lossy())?;
+    #[cfg(not(target_os = "android"))]
     let bytes = tokio::fs::read(&path).await.map_err(err)?;
     Ok(prism_torrent::TorrentSource::File(bytes))
 }
@@ -478,27 +481,43 @@ pub async fn open_tools(app: AppHandle, request: serde_json::Value) -> CmdResult
 /// Open a file (a Tools result). A file that's gone is an error, not a new folder.
 #[tauri::command]
 pub async fn open_file(app: AppHandle, path: PathBuf) -> CmdResult<()> {
-    if !path.is_file() {
-        return Err("The file isn’t there any more".into());
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        return crate::android::open_path(&path.to_string_lossy());
     }
-    app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
-        .map_err(err)
+    #[cfg(not(target_os = "android"))]
+    {
+        if !path.is_file() {
+            return Err("The file isn’t there any more".into());
+        }
+        app.opener()
+            .open_path(path.to_string_lossy(), None::<&str>)
+            .map_err(err)
+    }
 }
 
 /// Show a file in its folder (or the folder, if the file is gone).
 #[tauri::command]
 pub async fn reveal_path(app: AppHandle, path: PathBuf) -> CmdResult<()> {
-    if path.exists() {
-        return app.opener().reveal_item_in_dir(&path).map_err(err);
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        return crate::android::reveal_path(&path.to_string_lossy());
     }
-    let dir = path
-        .parent()
-        .filter(|d| d.is_dir())
-        .ok_or("The folder isn’t there any more")?;
-    app.opener()
-        .open_path(dir.to_string_lossy(), None::<&str>)
-        .map_err(err)
+    #[cfg(not(target_os = "android"))]
+    {
+        if path.exists() {
+            return app.opener().reveal_item_in_dir(&path).map_err(err);
+        }
+        let dir = path
+            .parent()
+            .filter(|d| d.is_dir())
+            .ok_or("The folder isn’t there any more")?;
+        app.opener()
+            .open_path(dir.to_string_lossy(), None::<&str>)
+            .map_err(err)
+    }
 }
 
 // ----- item control -----------------------------------------------------------------------
@@ -577,9 +596,17 @@ pub async fn item_details(core: State<'_, Core>, id: String) -> CmdResult<Option
 #[tauri::command]
 pub async fn open_item(core: State<'_, Core>, app: AppHandle, id: String) -> CmdResult<()> {
     let item = core.item(&id).ok_or("unknown item")?;
-    app.opener()
-        .open_path(item.path().to_string_lossy(), None::<&str>)
-        .map_err(err)
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        return crate::android::open_path(&item.path().to_string_lossy());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        app.opener()
+            .open_path(item.path().to_string_lossy(), None::<&str>)
+            .map_err(err)
+    }
 }
 
 /// "Extract" (the Download complete window, the list's "Extract here", "Enter password", #56,
@@ -603,9 +630,14 @@ pub async fn extract_item(
     if open.unwrap_or(true)
         && let Some(dir) = &out.folder
     {
+        #[cfg(target_os = "android")]
+        crate::android::open_path(&dir.to_string_lossy())?;
+        #[cfg(not(target_os = "android"))]
         app.opener()
             .open_path(dir.to_string_lossy(), None::<&str>)
             .map_err(err)?;
+        #[cfg(target_os = "android")]
+        let _ = &app;
     }
     Ok(out)
 }
@@ -614,13 +646,26 @@ pub async fn extract_item(
 pub async fn reveal_item(core: State<'_, Core>, app: AppHandle, id: String) -> CmdResult<()> {
     let item = core.item(&id).ok_or("unknown item")?;
     let path = item.path();
-    if path.exists() {
-        app.opener().reveal_item_in_dir(&path).map_err(err)
-    } else {
-        std::fs::create_dir_all(&item.save_dir).ok();
-        app.opener()
-            .open_path(item.save_dir.to_string_lossy(), None::<&str>)
-            .map_err(err)
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        if path.exists() {
+            crate::android::reveal_path(&path.to_string_lossy())
+        } else {
+            std::fs::create_dir_all(&item.save_dir).ok();
+            crate::android::open_path(&item.save_dir.to_string_lossy())
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        if path.exists() {
+            app.opener().reveal_item_in_dir(&path).map_err(err)
+        } else {
+            std::fs::create_dir_all(&item.save_dir).ok();
+            app.opener()
+                .open_path(item.save_dir.to_string_lossy(), None::<&str>)
+                .map_err(err)
+        }
     }
 }
 
@@ -763,12 +808,23 @@ async fn start_native_drag(
 
 #[tauri::command]
 pub async fn open_path(app: AppHandle, path: PathBuf) -> CmdResult<()> {
-    if !path.exists() {
-        std::fs::create_dir_all(&path).map_err(err)?;
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        if !crate::android::is_content_uri(&path.to_string_lossy()) && !path.exists() {
+            std::fs::create_dir_all(&path).map_err(err)?;
+        }
+        return crate::android::open_path(&path.to_string_lossy());
     }
-    app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
-        .map_err(err)
+    #[cfg(not(target_os = "android"))]
+    {
+        if !path.exists() {
+            std::fs::create_dir_all(&path).map_err(err)?;
+        }
+        app.opener()
+            .open_path(path.to_string_lossy(), None::<&str>)
+            .map_err(err)
+    }
 }
 
 // ----- queues & categories ----------------------------------------------------------------
@@ -907,18 +963,30 @@ pub async fn download_grabbed(
 
 #[tauri::command]
 pub async fn export_list(core: State<'_, Core>, path: PathBuf) -> CmdResult<()> {
-    std::fs::write(path, core.export_list().map_err(err)?).map_err(err)
+    let text = core.export_list().map_err(err)?;
+    #[cfg(target_os = "android")]
+    return crate::android::write_file(&path.to_string_lossy(), text.as_bytes());
+    #[cfg(not(target_os = "android"))]
+    std::fs::write(path, text).map_err(err)
 }
 
 #[tauri::command]
 pub async fn import_list(core: State<'_, Core>, path: PathBuf) -> CmdResult<usize> {
+    #[cfg(target_os = "android")]
+    let text =
+        String::from_utf8(crate::android::read_file(&path.to_string_lossy())?).map_err(err)?;
+    #[cfg(not(target_os = "android"))]
     let text = std::fs::read_to_string(path).map_err(err)?;
     core.import_list(&text).map_err(err)
 }
 
 #[tauri::command]
 pub async fn export_settings(core: State<'_, Core>, path: PathBuf) -> CmdResult<()> {
-    std::fs::write(path, core.export_settings().map_err(err)?).map_err(err)
+    let text = core.export_settings().map_err(err)?;
+    #[cfg(target_os = "android")]
+    return crate::android::write_file(&path.to_string_lossy(), text.as_bytes());
+    #[cfg(not(target_os = "android"))]
+    std::fs::write(path, text).map_err(err)
 }
 
 #[tauri::command]
@@ -927,6 +995,10 @@ pub async fn import_settings(
     app: AppHandle,
     path: PathBuf,
 ) -> CmdResult<Settings> {
+    #[cfg(target_os = "android")]
+    let text =
+        String::from_utf8(crate::android::read_file(&path.to_string_lossy())?).map_err(err)?;
+    #[cfg(not(target_os = "android"))]
     let text = std::fs::read_to_string(path).map_err(err)?;
     let s = core.import_settings(&text).map_err(err)?;
     crate::apply_shell_settings(&app, &s);
@@ -935,6 +1007,21 @@ pub async fn import_settings(
 
 #[tauri::command]
 pub async fn export_diagnostics(core: State<'_, Core>, path: PathBuf) -> CmdResult<()> {
+    #[cfg(target_os = "android")]
+    if crate::android::is_content_uri(&path.to_string_lossy()) {
+        let dir = prism_core::paths::data_dir();
+        std::fs::create_dir_all(&dir).map_err(err)?;
+        let tmp = dir.join(format!("diagnostics-{}.zip", std::process::id()));
+        let result = core.export_diagnostics(&tmp).map_err(err);
+        if result.is_ok() {
+            let bytes = std::fs::read(&tmp).map_err(err)?;
+            let written = crate::android::write_file(&path.to_string_lossy(), &bytes);
+            let _ = std::fs::remove_file(&tmp);
+            return written;
+        }
+        let _ = std::fs::remove_file(&tmp);
+        return result;
+    }
     core.export_diagnostics(&path).map_err(err)
 }
 
@@ -1011,20 +1098,39 @@ pub async fn read_sound_file(
     if !core.settings().sounds.is_custom_file(&path) {
         return Err("not a chosen sound file".into());
     }
-    let p = std::path::PathBuf::from(&path);
-    let ext = p
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    if !prism_core::settings::SOUND_FILE_EXTENSIONS.contains(&ext.as_str()) {
-        return Err("not an audio file".into());
+    #[cfg(target_os = "android")]
+    {
+        let name = crate::android::display_name(&path);
+        let ext = std::path::Path::new(&name)
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if !prism_core::settings::SOUND_FILE_EXTENSIONS.contains(&ext.as_str()) {
+            return Err("not an audio file".into());
+        }
+        let bytes = crate::android::read_file(&path)?;
+        if bytes.len() as u64 > MAX {
+            return Err("the sound file is too large".into());
+        }
+        return Ok(tauri::ipc::Response::new(bytes));
     }
-    let len = std::fs::metadata(&p).map_err(|e| e.to_string())?.len();
-    if len > MAX {
-        return Err("the sound file is too large".into());
+    #[cfg(not(target_os = "android"))]
+    {
+        let p = std::path::PathBuf::from(&path);
+        let ext = p
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if !prism_core::settings::SOUND_FILE_EXTENSIONS.contains(&ext.as_str()) {
+            return Err("not an audio file".into());
+        }
+        let len = std::fs::metadata(&p).map_err(|e| e.to_string())?.len();
+        if len > MAX {
+            return Err("the sound file is too large".into());
+        }
+        let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
+        Ok(tauri::ipc::Response::new(bytes))
     }
-    let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
-    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
@@ -1175,6 +1281,40 @@ pub async fn free_space(path: PathBuf) -> CmdResult<Option<u64>> {
     Ok(prism_core::platform::available_space(&path))
 }
 
+/// Android: where downloads go and whether broad storage access is granted.
+#[tauri::command]
+pub async fn storage_status() -> CmdResult<serde_json::Value> {
+    #[cfg(target_os = "android")]
+    {
+        Ok(serde_json::to_value(crate::android::storage_status()).map_err(err)?)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(serde_json::json!({
+            "allFiles": true,
+            "sdk": 0,
+            "publicDownload": "",
+            "appDownload": "",
+            "defaultDownload": prism_core::paths::default_download_dir().to_string_lossy(),
+        }))
+    }
+}
+
+/// Android: open the system "All files access" screen (API 30+) or ask for legacy storage
+/// permission (API 24–29).
+#[tauri::command]
+pub async fn request_storage_access(app: AppHandle) -> CmdResult<()> {
+    #[cfg(target_os = "android")]
+    {
+        crate::android::request_storage_access(&app)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
 #[tauri::command]
 pub async fn clipboard_read() -> CmdResult<String> {
     #[cfg(not(target_os = "android"))]
@@ -1187,9 +1327,7 @@ pub async fn clipboard_read() -> CmdResult<String> {
     }
     #[cfg(target_os = "android")]
     {
-        // Android restricts background clipboard access; paste inside Prism works through the
-        // webview's own clipboard instead.
-        Ok(String::new())
+        crate::android::clipboard_read()
     }
 }
 
@@ -1203,8 +1341,7 @@ pub async fn clipboard_write(text: String) -> CmdResult<()> {
     }
     #[cfg(target_os = "android")]
     {
-        let _ = text;
-        Ok(())
+        crate::android::clipboard_write(&text)
     }
 }
 

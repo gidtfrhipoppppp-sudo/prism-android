@@ -1,6 +1,8 @@
 // Current-window controls. All are no-ops outside Tauri (browser preview).
 
+import { create } from "zustand";
 import { api, inTauri } from "./api";
+import { IS_MOBILE } from "./platform";
 import { demoHost } from "./demoHost";
 
 async function current() {
@@ -35,9 +37,31 @@ export const win = {
   setAlwaysOnTop: async (on: boolean) => (await current())?.setAlwaysOnTop(on),
 };
 
-/** Folder picker (plugin-dialog). Returns null when cancelled or outside Tauri. */
+interface FolderRequest {
+  defaultPath: string;
+  resolve: (path: string | null) => void;
+}
+
+/** Android has no system folder picker in the dialog plugin: the UI shows this in-app one. */
+export const useFolderPicker = create<{ request: FolderRequest | null }>(() => ({ request: null }));
+
+export function resolveFolderPicker(path: string | null) {
+  const req = useFolderPicker.getState().request;
+  if (!req) return;
+  useFolderPicker.setState({ request: null });
+  req.resolve(path);
+}
+
+/** Folder picker. Android enters a path or picks a well-known folder in the SPA; desktop uses
+ *  the system dialog (plugin-dialog). Returns null when cancelled or outside Tauri. */
 export async function pickFolder(defaultPath?: string): Promise<string | null> {
   if (!inTauri) return null;
+  if (IS_MOBILE) {
+    return new Promise((resolve) => {
+      useFolderPicker.getState().request?.resolve(null);
+      useFolderPicker.setState({ request: { defaultPath: defaultPath ?? "", resolve } });
+    });
+  }
   const { open } = await import("@tauri-apps/plugin-dialog");
   const r = await open({ directory: true, multiple: false, defaultPath });
   return typeof r === "string" ? r : null;

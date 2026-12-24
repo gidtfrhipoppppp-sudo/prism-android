@@ -4,7 +4,7 @@ import { handleDrop } from "../lib/drop";
 import { win } from "../lib/win";
 import { Icon } from "../design/icons";
 import { actions } from "../lib/actions";
-import { api, onAppEvent } from "../lib/api";
+import { api, onAppEvent, type StorageStatus } from "../lib/api";
 import { t } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { attempt, toast, useUi } from "../lib/ui";
@@ -21,6 +21,7 @@ import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { TitleRow } from "./TitleRow";
 import { UpdateBanner } from "./UpdateBanner";
+import { AndroidFolderPicker } from "./AndroidFolderPicker";
 import { Toolbar } from "./Toolbar";
 import { listIds } from "./useListing";
 import { IS_MAC, IS_MOBILE, shortcutCtrl, shortcutKey } from "../lib/platform";
@@ -57,6 +58,36 @@ export function MainWindow() {
     };
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
+  }, []);
+
+  // Android: ask for notification permission once at startup, follow storage-permission
+  // changes coming from the system settings screen and refresh on resume.
+  useEffect(() => {
+    if (!IS_MOBILE) return;
+    void import("@tauri-apps/plugin-notification")
+      .then(async (n) => {
+        if (!(await n.isPermissionGranted())) await n.requestPermission();
+      })
+      .catch(() => undefined);
+    let alive = true;
+    let off: (() => void) | undefined;
+    void onAppEvent<StorageStatus>("storage-changed", (status) => {
+      void useApp.getState().applyStorageStatus(status);
+    }).then((u) => {
+      if (alive) off = u;
+      else u();
+    });
+    const refresh = () => {
+      if (document.visibilityState === "visible") void useApp.getState().refreshStorage();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      alive = false;
+      off?.();
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, []);
 
   // Square corners while maximized / fullscreen, rounded otherwise (see shell.css).
@@ -123,6 +154,7 @@ export function MainWindow() {
       </AnimatePresence>
       <Sheets />
       <Dialogs />
+      <AndroidFolderPicker />
       <Onboarding />
     </div>
   );

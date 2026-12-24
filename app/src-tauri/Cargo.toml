@@ -41,6 +41,12 @@ url = { workspace = true }
 # state and global shortcuts have no Android counterpart (or no meaning on mobile), and they
 # don't compile for Android targets, so the Android build leaves them out entirely. The system
 # clipboard library (`arboard`) has no Android implementation either.
+# Android-only native bridge: permissions, storage paths, FileProvider intents, content URIs,
+# clipboard and notification permission helpers.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
 [target.'cfg(not(target_os = "android"))'.dependencies]
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-autostart = "2.7"

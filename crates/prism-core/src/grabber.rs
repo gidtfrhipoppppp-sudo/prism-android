@@ -267,12 +267,15 @@ pub async fn crawl(
     } else {
         &config.user_agent
     };
-    let client = match reqwest::Client::builder()
-        .user_agent(ua)
-        .cookie_store(true)
-        .timeout(Duration::from_secs(30))
-        .build()
-    {
+    let client = match prism_engine::tls_client_builder()
+        .map_err(|e| e.to_string())
+        .and_then(|b| {
+            b.user_agent(ua)
+                .cookie_store(true)
+                .timeout(Duration::from_secs(30))
+                .build()
+                .map_err(|e| e.to_string())
+        }) {
         Ok(c) => c,
         Err(e) => {
             send(GrabberEvent::PageError {
@@ -487,10 +490,14 @@ pub async fn fetch_sizes(
     } else {
         user_agent
     };
-    let Ok(client) = reqwest::Client::builder()
-        .user_agent(ua)
-        .timeout(Duration::from_secs(15))
-        .build()
+    let Ok(client) = prism_engine::tls_client_builder()
+        .map_err(|e| e.to_string())
+        .and_then(|b| {
+            b.user_agent(ua)
+                .timeout(Duration::from_secs(15))
+                .build()
+                .map_err(|e| e.to_string())
+        })
     else {
         return files;
     };

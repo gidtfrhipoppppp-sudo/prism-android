@@ -47,6 +47,11 @@ cbc = { version = "0.1", features = ["std"] }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 chrono = { workspace = true }
 
+# Android cannot reach the system trust store through rustls without a Kotlin
+# component Prism does not ship; the bundled Mozilla roots are used there instead.
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-roots = "1"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_IO", "Win32_System_Ioctl", "Win32_Storage_FileSystem"] }
 

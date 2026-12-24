@@ -63,13 +63,21 @@ pub fn tools_dir() -> PathBuf {
     data_dir().join("tools")
 }
 
+/// Android: folder chosen by the shell from the storage permission state (public Download/Prism
+/// when All files access is granted, the app's external Download folder otherwise).
+#[cfg(target_os = "android")]
+pub const DOWNLOAD_DIR_ENV: &str = "PRISM_DOWNLOAD_DIR";
+
 /// Default folder for finished downloads (`~/Downloads/Prism` style is avoided:
 /// IDM users expect category sub-folders directly under Downloads).
 pub fn default_download_dir() -> PathBuf {
     #[cfg(target_os = "android")]
     {
-        // App-private `.../files/Downloads`: always writable without permissions. Users pick a
-        // shared folder (Documents/Downloads/Music…) with the folder dialog in Settings.
+        if let Some(dir) = std::env::var_os(DOWNLOAD_DIR_ENV)
+            && !dir.is_empty()
+        {
+            return PathBuf::from(dir);
+        }
         data_dir().join("Downloads")
     }
     #[cfg(not(target_os = "android"))]

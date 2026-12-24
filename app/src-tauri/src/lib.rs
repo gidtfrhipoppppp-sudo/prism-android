@@ -1,5 +1,7 @@
 //! Prism shell (Tauri 2). Shared by the desktop binary (`main.rs`) and the Android app.
 
+#[cfg(target_os = "android")]
+mod android;
 mod announcements;
 #[cfg(any(target_os = "linux", test))]
 mod appimage;
@@ -44,32 +46,6 @@ use tauri_plugin_notification::NotificationExt;
 
 pub(crate) static QUITTING: AtomicBool = AtomicBool::new(false);
 
-/// Android startup diagnostics during porting: sends breadcrumbs to a UDP listener on
-/// 127.0.0.1:45679 (a Termux-side capture script). Never touches the UI or blocks startup.
-#[cfg(target_os = "android")]
-mod diag {
-    use std::net::UdpSocket;
-
-    const ADDR: &str = "127.0.0.1:45679";
-
-    pub fn send(line: &str) {
-        if let Ok(sock) = UdpSocket::bind("127.0.0.1:0") {
-            let _ = sock.send_to(line.as_bytes(), ADDR);
-        }
-    }
-
-    pub fn send_long(tag: &str, text: &str) {
-        if text.is_empty() {
-            send(&format!("{tag}: <empty>"));
-            return;
-        }
-        for (i, chunk) in text.as_bytes().chunks(1000).enumerate() {
-            let chunk = String::from_utf8_lossy(chunk);
-            send(&format!("{tag}[{i}]: {chunk}"));
-        }
-    }
-}
-
 /// Android: the log writer can only be opened after the app data dir is known (in `setup`),
 /// so the guard lives here until exit.
 static LOG_GUARD: std::sync::Mutex<Option<tracing_appender::non_blocking::WorkerGuard>> =
@@ -101,8 +77,6 @@ fn leave_windows_folder() {
 /// entry (through `tauri::mobile_entry_point`) on devices.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    #[cfg(target_os = "android")]
-    diag::send("run: entered");
     // Linux: WebKitGTK picks its renderer itself (#36, #41, #44). Prism 1.1.8–1.2.2 forced the
     // previous one (WEBKIT_DISABLE_DMABUF_RENDERER=1) for less memory, which left windows empty,
     // half drawn or no longer redrawn on KDE Plasma (Intel), Hyprland (AMD) and XWayland. A
@@ -119,8 +93,6 @@ pub fn run() {
     let mut log_guard = init_logging();
     #[cfg(target_os = "android")]
     let mut log_guard: Option<tracing_appender::non_blocking::WorkerGuard> = None;
-    #[cfg(target_os = "android")]
-    diag::send("run: after logging");
     #[cfg(unix)]
     raise_open_file_limit();
     #[cfg(windows)]
@@ -137,12 +109,8 @@ pub fn run() {
     std::panic::set_hook(Box::new(move |info| {
         let backtrace = std::backtrace::Backtrace::force_capture();
         tracing::error!("panic: {info}\n{backtrace}");
-        #[cfg(target_os = "android")]
-        diag::send_long("PANIC", &format!("panic: {info}\n{backtrace}"));
         default_hook(info);
     }));
-    #[cfg(target_os = "android")]
-    diag::send("run: before Builder");
 
     // Plugins: the desktop-only ones (single instance, updater, process, autostart, window
     // state) are registered only on desktop — they don't compile for Android and have no
@@ -189,44 +157,37 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
-            #[cfg(target_os = "android")]
-            diag::send("setup: entered");
             let handle = app.handle().clone();
             // Android has no per-user folders: the app's own data directory is the home of the
             // database, downloads and settings. Set it before the core starts so every
             // `prism_core::paths` call lands in a writable, app-private folder.
             #[cfg(target_os = "android")]
-            match handle.path().app_data_dir() {
-                Ok(dir) => {
-                    diag::send(&format!("setup: app_data_dir={}", dir.display()));
-                    // SAFETY: this runs once, before the core spawns any threads that read the
-                    // environment, so no other thread can be racing this write.
-                    unsafe {
-                        std::env::set_var(prism_core::paths::DATA_DIR_ENV, &dir);
+            {
+                match handle.path().app_data_dir() {
+                    Ok(dir) => {
+                        // SAFETY: this runs once, before the core spawns any threads that read the
+                        // environment, so no other thread can be racing this write.
+                        unsafe {
+                            std::env::set_var(prism_core::paths::DATA_DIR_ENV, &dir);
+                        }
+                        if let Err(e) = std::fs::create_dir_all(&dir) {
+                            eprintln!("could not create Prism data folder {}: {e}", dir.display());
+                        }
                     }
-                    diag::send(&format!(
-                        "setup: create_dir_all={:?}",
-                        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())
-                    ));
-                    // The log writer can now open a file in the app's private data dir.
-                    *LOG_GUARD.lock().unwrap() = init_logging();
-                    diag::send("setup: logging initialized");
+                    Err(e) => eprintln!("could not resolve Prism data folder: {e}"),
                 }
-                Err(e) => diag::send(&format!("setup: app_data_dir ERR: {e}")),
+                // The log writer can now open a file in the app's private data dir.
+                *LOG_GUARD.lock().unwrap() = init_logging();
+                // Choose the download folder from the current storage permission and publish it
+                // before Core::start creates/loads the default settings.
+                android::refresh_download_env();
             }
             let started = tauri::async_runtime::block_on(Core::start(CoreOptions::default()));
-            #[cfg(target_os = "android")]
-            match &started {
-                Ok(_) => diag::send("setup: Core::start ok"),
-                Err(e) => diag::send_long("setup: Core::start ERR", &format!("{e:#}")),
-            }
             let core = started.map_err(|e| format!("Prism failed to start: {e:#}"))?;
             app.manage(core.clone());
             send::init(&handle);
             announcements::init(&handle);
             tray::create(&handle)?;
-            #[cfg(target_os = "android")]
-            diag::send("setup: core and stubs ready");
             #[cfg(target_os = "macos")]
             mac_menu(&handle)?;
             #[cfg(windows)]
@@ -304,8 +265,6 @@ pub fn run() {
             std::thread::spawn(move || integration::refresh_extension_copies(&h));
             handle_args(&handle, &std::env::args().collect::<Vec<_>>());
             core.arm_wake_timers();
-            #[cfg(target_os = "android")]
-            diag::send("setup: done");
             // Fetch yt-dlp/deno (and ffmpeg if there is no system copy) in the background so the
             // first "Download video" click doesn't wait for a tool download. yt-dlp is then
             // brought up to date once a day while Prism runs: sites change faster than Prism
@@ -475,6 +434,8 @@ pub fn run() {
             commands::quit_app,
             commands::free_space,
             commands::data_dir,
+            commands::storage_status,
+            commands::request_storage_access,
             commands::clipboard_read,
             commands::clipboard_write,
             updates::check_update,
@@ -496,20 +457,18 @@ pub fn run() {
             send::send_inspect,
             send::open_send,
         ]);
-    #[cfg(target_os = "android")]
-    diag::send("run: building app");
     let app = app
         .build(main_window_title_bar(tauri::generate_context!()))
         .expect("error while building Prism");
-    #[cfg(target_os = "android")]
-    diag::send("run: app built");
 
     app.run(move |app, event| {
         #[cfg(target_os = "android")]
         match &event {
-            RunEvent::Ready => diag::send("event: Ready"),
-            RunEvent::Resumed => diag::send("event: Resumed"),
-            RunEvent::Exit => diag::send("event: Exit"),
+            RunEvent::Opened { urls } => handle_opened(app, urls),
+            RunEvent::Resumed => {
+                let status = crate::android::storage_status();
+                let _ = app.emit("storage-changed", &status);
+            }
             _ => {}
         }
         // Prism lives in the tray: closing the last window must not exit. (Android has no tray
@@ -923,6 +882,118 @@ fn local_path(arg: &str) -> Option<String> {
     Some(path.to_string_lossy().into_owned())
 }
 
+/// Decodes percent escapes in a `data:text/plain,...` share payload.
+#[cfg(target_os = "android")]
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = |b: u8| match b {
+                b'0'..=b'9' => Some(b - b'0'),
+                b'a'..=b'f' => Some(b - b'a' + 10),
+                b'A'..=b'F' => Some(b - b'A' + 10),
+                _ => None,
+            };
+            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push((h << 4) | l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Pulls web/FTP/magnet links out of shared plain text.
+#[cfg(target_os = "android")]
+fn links_in_text(text: &str) -> Vec<String> {
+    let mut links = Vec::new();
+    for token in text.split(|c: char| {
+        c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '(' | ')' | '[' | ']')
+    }) {
+        let token = token.trim_matches(|c: char| matches!(c, ',' | ';' | '.' | ':' | '!' | '?'));
+        let ok = token.starts_with("magnet:?")
+            || ((token.starts_with("http://")
+                || token.starts_with("https://")
+                || token.starts_with("ftp://"))
+                && tauri::Url::parse(token).is_ok());
+        if ok && !links.iter().any(|x| x == token) {
+            links.push(token.to_string());
+        }
+        if links.len() >= 100 {
+            break;
+        }
+    }
+    links
+}
+
+/// Android intents (Share / Open with) arrive through Tao as `RunEvent::Opened` URLs.
+/// Links open the usual capture/video/torrent flow; shared `.torrent` files open Add torrent.
+#[cfg(target_os = "android")]
+fn handle_opened(app: &AppHandle, urls: &[tauri::Url]) {
+    let Some(core) = app.try_state::<Core>().map(|s| s.inner().clone()) else {
+        return;
+    };
+    let mut links: Vec<String> = Vec::new();
+    for url in urls {
+        let raw = url.as_str();
+        if url.scheme() == "data" {
+            if let Some(payload) = raw.strip_prefix("data:text/plain,") {
+                let text = percent_decode(payload);
+                links.extend(links_in_text(&text));
+            }
+            continue;
+        }
+        if url.scheme() == "content" || url.scheme() == "file" {
+            let path = if url.scheme() == "file" {
+                match url.to_file_path() {
+                    Ok(p) => p.to_string_lossy().into_owned(),
+                    Err(_) => continue,
+                }
+            } else {
+                raw.to_string()
+            };
+            let name = crate::android::display_name(&path);
+            if name.to_ascii_lowercase().ends_with(".torrent") {
+                if let Err(e) = windows::open(app, "torrent", Some(&encode_path(&path))) {
+                    tracing::error!("could not open shared torrent: {e}");
+                }
+            } else {
+                tracing::info!("ignoring shared file on Android: {name} ({path})");
+            }
+            continue;
+        }
+        if matches!(url.scheme(), "http" | "https" | "ftp") || raw.starts_with("magnet:") {
+            links.push(raw.to_string());
+        }
+    }
+    if links.is_empty() {
+        return;
+    }
+    if links.len() == 1 {
+        core.capture(
+            NewItem {
+                url: links.remove(0),
+                ..Default::default()
+            },
+            CaptureSource::Manual,
+        );
+    } else {
+        let entries = links
+            .into_iter()
+            .map(|url| prism_core::events::BatchEntry {
+                url,
+                ..Default::default()
+            })
+            .collect();
+        core.open_batch("Shared links".into(), None, entries);
+    }
+}
+
 fn handle_args(app: &AppHandle, argv: &[String]) {
     let core = app.state::<Core>().inner().clone();
     for target in open_targets(argv) {
@@ -1209,8 +1280,16 @@ fn side_effects(
                 _ => false,
             };
             if fits && bursts.opens.allow(OPENS_PER_BURST, NOTE_BURST) {
-                use tauri_plugin_opener::OpenerExt;
-                if let Err(e) = app.opener().open_path(path.to_string_lossy(), None::<&str>) {
+                #[cfg(target_os = "android")]
+                let opened = crate::android::open_path(&path.to_string_lossy());
+                #[cfg(not(target_os = "android"))]
+                let opened = {
+                    use tauri_plugin_opener::OpenerExt;
+                    app.opener()
+                        .open_path(path.to_string_lossy(), None::<&str>)
+                        .map_err(|e| e.to_string())
+                };
+                if let Err(e) = opened {
                     tracing::warn!("could not open the finished download: {e}");
                 }
             }
