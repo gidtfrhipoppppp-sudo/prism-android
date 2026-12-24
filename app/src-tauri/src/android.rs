@@ -6,7 +6,7 @@
 //! the app starts; the application `Context` is enough for paths, ContentResolver, ClipboardManager
 //! and starting activities (permission requests go through the activity via `with_webview`).
 
-use jni::objects::{JByteArray, JObject, JString, JValue};
+use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use serde::Serialize;
 use std::mem::ManuallyDrop;
@@ -633,10 +633,28 @@ fn open_with_mime(
     Ok(())
 }
 
+fn content_mime(env: &mut JNIEnv, context: &JObject, uri: &JObject) -> String {
+    let resolver = match content_resolver(env, context) {
+        Ok(r) => r,
+        Err(_) => return "*/*".into(),
+    };
+    match call_string(
+        env,
+        &resolver,
+        "getType",
+        "(Landroid/net/Uri;)Ljava/lang/String;",
+        &[JValue::Object(uri)],
+    ) {
+        Ok(mime) if !mime.is_empty() => mime,
+        _ => "*/*".into(),
+    }
+}
+
 fn open_file(env: &mut JNIEnv, context: &JObject, path: &str) -> jni::errors::Result<()> {
     if is_content_uri(path) {
         let uri = parse_uri(env, path)?;
-        return open_with_mime(env, context, &uri, "*/*");
+        let mime = content_mime(env, context, &uri);
+        return open_with_mime(env, context, &uri, &mime);
     }
     let package = package_name(env, context)?;
     let authority = format!("{package}.fileprovider");
@@ -647,7 +665,19 @@ fn open_file(env: &mut JNIEnv, context: &JObject, path: &str) -> jni::errors::Re
         "(Ljava/lang/String;)V",
         &[JValue::Object(&path_s)],
     )?;
-    let provider_cls = env.find_class("androidx/core/content/FileProvider")?;
+    let loader = env
+        .call_method(context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+        .l()?;
+    let class_name = env.new_string("androidx/core/content/FileProvider")?;
+    let provider_cls = JClass::from(
+        env.call_method(
+            &loader,
+            "loadClass",
+            "(Ljava/lang/String;)Ljava/lang/Class;",
+            &[JValue::Object(&class_name)],
+        )?
+        .l()?,
+    );
     let authority_s = env.new_string(authority)?;
     let uri = env
         .call_static_method(
