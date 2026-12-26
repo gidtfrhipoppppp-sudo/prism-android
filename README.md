@@ -84,7 +84,8 @@ Push to `main` or run the workflow manually (`workflow_dispatch`). The
    the `FileProvider`, `res/xml/file_paths.xml` and the Share/Open-with intent filters to the
    generated manifest (Tauri regenerates `gen/android`, so this is done on every CI build),
 3. builds an **aarch64 release APK** (`npx tauri android build --apk --target aarch64`),
-4. signs it with a temporary Android debug key (so it is directly installable),
+4. signs it with the repository's debug-only keystore (`.github/android-debug.p12`, fixed
+   signature so later builds update the installed app in place) — so it is directly installable,
 5. uploads the artifact **`prism-android-apk`** as `prism-android-debug-signed.apk`.
 
 ### Locally
@@ -113,11 +114,15 @@ debug-signed copy in the workflow run.
 
 ### Release signing
 
-The workflow signs the release APK with a throwaway debug key, so the artifact is installable
-but not Play Store ready. For a proper release APK, create a keystore
+The workflow signs the sideload APK with `.github/android-debug.p12` — a debug-only key
+(alias `androiddebugkey`, password `android`) committed on purpose so consecutive CI builds
+keep the same signature and update in place. It is not a Play Store/release key.
+
+For a proper release APK, create a private keystore
 (`keytool -genkey -v -keystore release.keystore -alias prism -keyalg RSA -keysize 2048 -validity 10000`),
-add it and its password as GitHub secrets (`KEYSTORE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
-`KEY_PASSWORD`), and point the Gradle `release` signingConfig at them.
+keep it out of the repository, and replace the signing step with your own keystore (or Gradle
+`release` signingConfig) and CI secrets (`KEYSTORE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
+`KEY_PASSWORD`).
 
 ## Porting notes
 

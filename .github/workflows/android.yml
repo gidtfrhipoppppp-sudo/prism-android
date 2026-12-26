@@ -56,24 +56,24 @@ jobs:
         working-directory: app
         run: npx tauri android build --apk --target aarch64
 
-      - name: Sign the APK with the Android debug key
+      - name: Sign the APK with the stable Android debug key
         working-directory: app
         # Debug builds carry huge unstripped symbols (~600 MB). The release build is
-        # ~40 MB; sign it with a throwaway debug key so the artifact is installable.
+        # ~40 MB. It is signed with the repository's debug-only keystore so every CI
+        # artifact has the same signature and installs as an update over the previous one.
+        # The keystore is public and only meant for sideloaded debug builds, never for a
+        # store release (see README.md › Release signing).
         run: |
           set -euo pipefail
+          keystore="$GITHUB_WORKSPACE/.github/android-debug.p12"
+          test -f "$keystore"
           build_tools="$ANDROID_HOME/build-tools/34.0.0"
           apk_dir="src-tauri/gen/android/app/build/outputs/apk/universal/release"
           unsigned="$(find "$apk_dir" -name '*-unsigned.apk' | head -n 1)"
           test -n "$unsigned"
-          keytool -genkeypair -noprompt \
-            -keystore "$RUNNER_TEMP/debug.keystore" \
-            -storepass android -keypass android -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
           "$build_tools/zipalign" -f -p 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
           "$build_tools/apksigner" sign \
-            --ks "$RUNNER_TEMP/debug.keystore" \
+            --ks "$keystore" --ks-type PKCS12 \
             --ks-pass pass:android --key-pass pass:android \
             --ks-key-alias androiddebugkey \
             --out prism-android-debug-signed.apk "$RUNNER_TEMP/aligned.apk"
